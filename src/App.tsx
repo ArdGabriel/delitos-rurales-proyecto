@@ -1,11 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
-  Map as MapIcon,
-  FilePlus2,
-  ClipboardList,
+  AlertCircle,
   BarChart3,
+  ClipboardList,
+  FilePlus2,
+  LogOut,
+  Map as MapIcon,
+  Menu,
+  RefreshCw,
   Settings,
-  Shield,
+  X,
 } from 'lucide-react';
 import {
   CatalogosPayload,
@@ -14,67 +19,182 @@ import {
   ProcedimientoDetalle,
   TipoProcedimiento,
 } from './types/domain';
-import { api } from './services/api';
+import { api, UsuarioSesion } from './services/api';
 import { MapaOperativo } from './components/MapaOperativo';
 import { FormularioProcedimiento } from './components/FormularioProcedimiento';
 import { LibroRegistroOperativo } from './components/LibroRegistroOperativo';
 import { MatrizEstadisticas } from './components/MatrizEstadisticas';
 import { AdministracionCatalogos } from './components/AdministracionCatalogos';
 import { ModalDetalleProcedimiento } from './components/ModalDetalleProcedimiento';
+import { InstitutionalFooter } from './components/InstitutionalFooter';
+import { ThemeSwitcher } from './components/ThemeSwitcher';
+import { Login } from './components/Login';
+import { Aviso, Morph, PageTransition, Toast } from './components/Motion';
 
 type ModuloActivo = 'MAPA' | 'CARGA' | 'LIBRO' | 'ESTADISTICAS' | 'CATALOGOS';
 
+type BorradorMapa = {
+  clase_registro: ClaseRegistro;
+  fecha_hora: string;
+  nro_expediente_acta: string;
+  dependencia_id: number | '';
+  tipo_procedimiento: TipoProcedimiento;
+  tipificacion_id: number | '';
+  es_evasion_tributaria: boolean;
+  ley_aplicada: string;
+  localidad_paraje: string;
+  latitud: number;
+  longitud: number;
+  estado_hecho: EstadoHecho;
+  observaciones: string;
+  usuario_carga: string;
+};
+
+const MODULOS: Array<{ id: ModuloActivo; label: string; seccion: string; icon: typeof MapIcon; soloAdmin?: boolean }> = [
+  { id: 'MAPA', label: 'Mapa operativo', seccion: 'Operaciones', icon: MapIcon },
+  { id: 'CARGA', label: 'Cargar procedimiento', seccion: 'Operaciones', icon: FilePlus2 },
+  { id: 'LIBRO', label: 'Libro operativo', seccion: 'Operaciones', icon: ClipboardList },
+  { id: 'ESTADISTICAS', label: 'Estadísticas mensuales', seccion: 'Análisis', icon: BarChart3 },
+  { id: 'CATALOGOS', label: 'Catálogos', seccion: 'Administración', icon: Settings, soloAdmin: true },
+];
+
+const iniciales = (nombre?: string) =>
+  (nombre || 'U')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase();
+
+const horaAR = (d: Date | null) =>
+  d
+    ? new Intl.DateTimeFormat('es-AR', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(d)
+    : '—';
+
 export const App: React.FC = () => {
+  // undefined: verificando la sesión; null: sin sesión.
+  const [usuario, setUsuario] = useState<UsuarioSesion | null | undefined>(undefined);
+  const [avisoLogin, setAvisoLogin] = useState<string | null>(null);
+
   const [modulo, setModulo] = useState<ModuloActivo>('MAPA');
   const [googleMapsApiKey, setGoogleMapsApiKey] = useState<string>('');
   const [catalogos, setCatalogos] = useState<CatalogosPayload | null>(null);
   const [errorInicial, setErrorInicial] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
+  const [actualizando, setActualizando] = useState(false);
+  const [sinRespuesta, setSinRespuesta] = useState(false);
+  const [ultimaActualizacion, setUltimaActualizacion] = useState<Date | null>(null);
+  const [flash, setFlash] = useState(0);
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [menuMovil, setMenuMovil] = useState(false);
 
   // Estados compartidos entre módulos
   const [detalleModal, setDetalleModal] = useState<ProcedimientoDetalle | null>(null);
   const [registroEditar, setRegistroEditar] = useState<ProcedimientoDetalle | null>(null);
   const [focoMapa, setFocoMapa] = useState<{ lat: number; lng: number; id?: number } | null>(null);
-  const [borradorMapa, setBorradorMapa] = useState<{
-    clase_registro: ClaseRegistro;
-    fecha_hora: string;
-    nro_expediente_acta: string;
-    dependencia_id: number | '';
-    tipo_procedimiento: TipoProcedimiento;
-    tipificacion_id: number | '';
-    es_evasion_tributaria: boolean;
-    ley_aplicada: string;
-    localidad_paraje: string;
-    latitud: number;
-    longitud: number;
-    estado_hecho: EstadoHecho;
-    observaciones: string;
-    usuario_carga: string;
-  } | null>(null);
+  const [borradorMapa, setBorradorMapa] = useState<BorradorMapa | null>(null);
+
+  const sidebarRef = useRef<HTMLElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const mostrarAviso = useCallback((texto: string, tipo: Aviso['tipo'] = 'ok') => {
+    setAviso({ id: Date.now(), texto, tipo });
+  }, []);
+
+  const marcarActualizado = () => {
+    setUltimaActualizacion((prev) => {
+      if (prev) setFlash((n) => n + 1);
+      return new Date();
+    });
+    setSinRespuesta(false);
+  };
 
   const cargarInicial = async () => {
+    setErrorInicial(null);
     try {
       const [cfg, cats] = await Promise.all([api.getConfig(), api.getCatalogos()]);
       setGoogleMapsApiKey(cfg.googleMapsApiKey || '');
       setCatalogos(cats);
-      setErrorInicial(null);
+      marcarActualizado();
     } catch (err: any) {
+      setSinRespuesta(true);
       setErrorInicial(err.message || 'No se pudo conectar con el servidor operativo DGDRyA.');
     }
   };
 
+  // Al abrir: ¿hay sesión? Con sesión se cargan catálogos y configuración; sin sesión se muestra el ingreso.
   useEffect(() => {
-    cargarInicial();
+    api
+      .me()
+      .then(({ user }) => setUsuario(user))
+      .catch(() => setUsuario(null));
   }, []);
+
+  useEffect(() => {
+    if (usuario) cargarInicial();
+  }, [usuario?.id]);
+
+  // Una respuesta 401 de cualquier módulo (api.ts) devuelve al ingreso con un aviso.
+  useEffect(() => {
+    const vencida = () => {
+      setUsuario((actual) => {
+        if (actual) setAvisoLogin('Tu sesión venció. Ingresá de nuevo para seguir trabajando.');
+        return null;
+      });
+      setCatalogos(null);
+      setDetalleModal(null);
+    };
+    window.addEventListener('dgdrya:sesion-expirada', vencida);
+    return () => window.removeEventListener('dgdrya:sesion-expirada', vencida);
+  }, []);
+
+  // Un usuario que no es ADMIN no ve Catálogos (el backend rechaza sus escrituras).
+  useEffect(() => {
+    if (usuario && usuario.rol !== 'ADMIN' && modulo === 'CATALOGOS') setModulo('MAPA');
+  }, [usuario, modulo]);
+
+  const salir = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // Si el servidor no responde, la sesión local se cierra igual.
+    }
+    setUsuario(null);
+    setAvisoLogin(null);
+    setCatalogos(null);
+    setModulo('MAPA');
+    setDetalleModal(null);
+    setRegistroEditar(null);
+    setBorradorMapa(null);
+  };
 
   const recargarCatalogos = async () => {
     const cats = await api.getCatalogos();
     setCatalogos(cats);
     setRefreshTrigger((n) => n + 1);
+    marcarActualizado();
+  };
+
+  const actualizarTodo = async () => {
+    setActualizando(true);
+    try {
+      await recargarCatalogos();
+    } catch (err: any) {
+      setSinRespuesta(true);
+      mostrarAviso(err.message || 'No se pudo actualizar. Revisá la conexión con el servidor.', 'error');
+    } finally {
+      setActualizando(false);
+    }
   };
 
   const notificarCambioDatos = () => {
     setRefreshTrigger((n) => n + 1);
+    marcarActualizado();
   };
 
   const abrirDetallePorId = async (id: number) => {
@@ -82,7 +202,7 @@ export const App: React.FC = () => {
       const det = await api.obtenerProcedimiento(id);
       setDetalleModal(det);
     } catch (err: any) {
-      alert(err.message || 'No se pudo abrir la ficha del registro.');
+      mostrarAviso(err.message || 'No se pudo abrir la ficha del registro.', 'error');
     }
   };
 
@@ -94,197 +214,309 @@ export const App: React.FC = () => {
       setDetalleModal(null);
       setModulo('CARGA');
     } catch (err: any) {
-      alert(err.message || 'No se pudo cargar el registro para edición.');
+      mostrarAviso(err.message || 'No se pudo cargar el registro para editarlo.', 'error');
     }
   };
 
-  if (errorInicial) {
+  const irA = (id: ModuloActivo) => {
+    if (id === 'CARGA') {
+      setRegistroEditar(null);
+      setBorradorMapa(null);
+    }
+    setModulo(id);
+    cerrarMenu();
+  };
+
+  // Menú móvil: foco atrapado, Escape cierra y devuelve el foco al botón que lo abrió.
+  const cerrarMenu = () => {
+    if (!menuMovil) return;
+    setMenuMovil(false);
+    menuButtonRef.current?.focus();
+  };
+  useEffect(() => {
+    const bp = window.matchMedia('(min-width: 981px)');
+    const cambio = (e: MediaQueryListEvent) => {
+      if (e.matches) setMenuMovil(false);
+    };
+    bp.addEventListener('change', cambio);
+    return () => bp.removeEventListener('change', cambio);
+  }, []);
+  useEffect(() => {
+    if (!menuMovil) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    sidebarRef.current?.querySelector<HTMLElement>('button')?.focus();
+    const teclado = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuMovil(false);
+        menuButtonRef.current?.focus();
+      }
+      if (e.key === 'Tab' && sidebarRef.current) {
+        const items = Array.from(sidebarRef.current.querySelectorAll<HTMLElement>('button:not([disabled])')).filter(
+          (el) => el.offsetParent !== null
+        );
+        const primero = items[0];
+        const ultimo = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === primero) {
+          e.preventDefault();
+          ultimo?.focus();
+        } else if (!e.shiftKey && document.activeElement === ultimo) {
+          e.preventDefault();
+          primero?.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', teclado);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener('keydown', teclado);
+    };
+  }, [menuMovil]);
+
+  if (usuario === undefined) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white p-6">
-        <div className="max-w-md bg-slate-800 border border-slate-700 rounded-lg p-6 space-y-4">
-          <h1 className="text-lg font-bold text-red-400">Error de Conexión Operativa</h1>
-          <p className="text-sm text-slate-300">{errorInicial}</p>
-          <button
-            type="button"
-            onClick={cargarInicial}
-            className="bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-4 py-2 rounded"
-          >
-            Reintentar Conexión
-          </button>
-        </div>
+      <div className="center-state" role="status" aria-busy="true">
+        <span className="sr-only">Verificando la sesión</span>
+        <div className="skeleton" style={{ width: 'min(400px, 90vw)', height: 320 }} />
       </div>
     );
   }
 
-  if (!catalogos) {
+  if (usuario === null) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-slate-200 text-sm">
-        Inicializando Sistema Operativo DGDRyA...
-      </div>
+      <Login
+        aviso={avisoLogin}
+        onIngreso={(u) => {
+          setAvisoLogin(null);
+          setModulo('MAPA');
+          setUsuario(u);
+        }}
+      />
     );
   }
+
+  const esAdmin = usuario.rol === 'ADMIN';
+  const modulosVisibles = MODULOS.filter((m) => !m.soloAdmin || esAdmin);
+  const actual = MODULOS.find((m) => m.id === modulo) ?? MODULOS[0];
+  const titulo = modulo === 'CARGA' && registroEditar ? 'Editar registro' : actual.label;
+  const estadoConexion = actualizando || (!catalogos && !errorInicial) ? 'loading' : sinRespuesta ? 'down' : 'ok';
+  const textoConexion = estadoConexion === 'loading' ? 'Actualizando' : estadoConexion === 'down' ? 'Sin respuesta' : 'Conectado';
+  const esMapa = modulo === 'MAPA' && Boolean(catalogos);
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-100">
-      {/* Barra Superior Institucional Policial */}
-      <header className="bg-policial-950 text-white border-b border-slate-800 px-4 h-14 flex items-center justify-between shrink-0 z-30">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded bg-blue-700/90 border border-blue-400/40 flex items-center justify-center shadow-inner shrink-0">
-            <Shield className="w-5 h-5 text-white" />
-          </div>
-          <div className="truncate">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-sm tracking-tight text-white">DGDRyA</span>
-              <span className="hidden md:inline text-slate-400 text-xs">|</span>
-              <span className="hidden md:inline text-xs font-medium text-slate-200 truncate">
-                Dirección General de Delitos Rurales y Ambientales
+    <div className="app-shell">
+      <a className="skip-link" href="#workspace">
+        Saltar al contenido
+      </a>
+      {menuMovil && <button className="sidebar-backdrop" type="button" aria-label="Cerrar navegación" onClick={cerrarMenu} />}
+
+      <aside
+        ref={sidebarRef}
+        id="main-navigation"
+        className={`sidebar${menuMovil ? ' mobile-open' : ''}`}
+        role={menuMovil ? 'dialog' : undefined}
+        aria-modal={menuMovil || undefined}
+        aria-label="Navegación principal"
+      >
+        <button className="btn ghost icon sidebar-close" type="button" aria-label="Cerrar menú" onClick={cerrarMenu}>
+          <X size={20} />
+        </button>
+        <button type="button" className="brand" aria-label="DGDRyA, ir al mapa operativo" onClick={() => irA('MAPA')}>
+          <img className="brand-mark" src="/escudo-dgdrya.webp" alt="" width={56} height={56} />
+          <span className="brand-copy">
+            <strong>Dirección General de Delitos Rurales y Ambientales</strong>
+            <small>DGDRyA · Registro Operativo</small>
+          </span>
+        </button>
+
+        <nav aria-label="Secciones del sistema">
+          {modulosVisibles.map(({ id, label, icon: Icon }) => {
+            const activo = modulo === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`nav-link${activo ? ' active' : ''}`}
+                aria-current={activo ? 'page' : undefined}
+                onClick={() => irA(id)}
+              >
+                {activo && (
+                  <motion.span
+                    layoutId="nav-active"
+                    className="nav-active-bg"
+                    transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
+                  />
+                )}
+                <Icon size={18} aria-hidden="true" />
+                <span className="nav-label">{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="sidebar-database">
+            <span className={`status-dot ${estadoConexion === 'ok' ? '' : estadoConexion}`} aria-hidden="true" />
+            <div>
+              <strong>Base operativa</strong>
+              <span>
+                {estadoConexion === 'loading'
+                  ? 'Consultando registros…'
+                  : estadoConexion === 'down'
+                    ? 'Servidor sin respuesta'
+                    : 'Datos disponibles'}
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 leading-none mt-0.5">
-              Policía de Tucumán • Registro Operativo, Mapa Delictivo y Estadísticas
-            </div>
+          </div>
+          <div className="sidebar-updated">
+            <span>Última actualización</span>
+            <time key={flash} className={flash ? 'flash' : ''}>
+              {horaAR(ultimaActualizacion)}
+            </time>
           </div>
         </div>
+      </aside>
 
-        {/* Navegación Principal */}
-        <nav className="flex items-center gap-1 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setModulo('MAPA')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap transition-colors ${
-              modulo === 'MAPA'
-                ? 'bg-blue-700 text-white shadow-sm'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <MapIcon className="w-4 h-4" />
-            <span>Mapa Operativo</span>
-          </button>
+      <div className="main-panel">
+        <header className="topbar">
+          <div className="topbar-heading">
+            <button
+              ref={menuButtonRef}
+              className="btn ghost icon mobile-menu-button"
+              type="button"
+              aria-label="Abrir menú"
+              aria-controls="main-navigation"
+              aria-expanded={menuMovil}
+              onClick={() => setMenuMovil(true)}
+            >
+              <Menu size={20} />
+            </button>
+            <div className="topbar-title">
+              <small>Policía de Tucumán · DGDRyA</small>
+              <strong>
+                <Morph id={titulo}>{titulo}</Morph>
+              </strong>
+            </div>
+          </div>
+          <div className="topbar-controls">
+            <span className="connection-status" role="status" aria-label={textoConexion}>
+              <span className={`status-dot ${estadoConexion === 'ok' ? '' : estadoConexion}`} aria-hidden="true" />
+              <span className="connection-label">{textoConexion}</span>
+            </span>
+            <button
+              className="btn ghost icon"
+              type="button"
+              aria-label="Actualizar datos"
+              onClick={actualizarTodo}
+              disabled={actualizando || !catalogos}
+            >
+              <RefreshCw size={18} className={actualizando ? 'refreshing' : ''} aria-hidden="true" />
+            </button>
+            <ThemeSwitcher />
+            <div className="topbar-user">
+              <span className="avatar" aria-hidden="true">
+                {iniciales(usuario.nombre_completo)}
+              </span>
+              <div>
+                <strong>{usuario.nombre_completo}</strong>
+                <span>{usuario.jerarquia_cargo || (esAdmin ? 'Administrador' : 'Usuario')}</span>
+              </div>
+            </div>
+            <button className="btn ghost" type="button" onClick={salir} aria-label="Salir">
+              <LogOut size={17} aria-hidden="true" />
+              <span className="logout-label">Salir</span>
+            </button>
+          </div>
+        </header>
 
-          <button
-            type="button"
-            onClick={() => {
-              setRegistroEditar(null);
-              setModulo('CARGA');
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap transition-colors ${
-              modulo === 'CARGA'
-                ? 'bg-blue-700 text-white shadow-sm'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <FilePlus2 className="w-4 h-4" />
-            <span>Cargar Procedimiento</span>
-          </button>
+        <main className={`page-content${esMapa ? ' is-map' : ''}`} id="workspace" tabIndex={-1}>
+          {errorInicial ? (
+            <div className="page-stack">
+              <div className="error-box" role="alert">
+                <AlertCircle size={18} aria-hidden="true" />
+                <span>
+                  <strong>No se pudo conectar con el servidor operativo.</strong> {errorInicial}
+                </span>
+                <button type="button" className="btn sm" onClick={cargarInicial}>
+                  Reintentar
+                </button>
+              </div>
+            </div>
+          ) : !catalogos ? (
+            <div className="skeleton-page" role="status" aria-busy="true">
+              <span className="sr-only">Cargando catálogos y configuración</span>
+              <div className="skeleton skeleton-title" />
+              <div className="skeleton skeleton-band" />
+              <div className="skeleton skeleton-block" />
+            </div>
+          ) : (
+            <PageTransition id={modulo}>
+              {modulo === 'MAPA' && (
+                <MapaOperativo
+                  googleMapsApiKey={googleMapsApiKey}
+                  catalogos={catalogos}
+                  focoMapa={focoMapa}
+                  onLimpiarFocoMapa={() => setFocoMapa(null)}
+                  onAbrirDetalle={abrirDetallePorId}
+                  onIrFormularioConBorrador={(borrador) => {
+                    setRegistroEditar(null);
+                    setBorradorMapa(borrador);
+                    setModulo('CARGA');
+                  }}
+                  refreshTrigger={refreshTrigger}
+                  onDatosActualizados={notificarCambioDatos}
+                  onAviso={mostrarAviso}
+                />
+              )}
 
-          <button
-            type="button"
-            onClick={() => setModulo('LIBRO')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap transition-colors ${
-              modulo === 'LIBRO'
-                ? 'bg-blue-700 text-white shadow-sm'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <ClipboardList className="w-4 h-4" />
-            <span>Libro Operativo</span>
-          </button>
+              {modulo === 'CARGA' && (
+                <FormularioProcedimiento
+                  catalogos={catalogos}
+                  registroEditar={registroEditar}
+                  borradorMapa={borradorMapa}
+                  onGuardadoExitoso={() => {
+                    setRegistroEditar(null);
+                    setBorradorMapa(null);
+                    notificarCambioDatos();
+                  }}
+                  onCancelarEdicion={() => {
+                    setRegistroEditar(null);
+                    setBorradorMapa(null);
+                  }}
+                  onAviso={mostrarAviso}
+                />
+              )}
 
-          <button
-            type="button"
-            onClick={() => setModulo('ESTADISTICAS')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap transition-colors ${
-              modulo === 'ESTADISTICAS'
-                ? 'bg-blue-700 text-white shadow-sm'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4" />
-            <span>Estadísticas Mensuales</span>
-          </button>
+              {modulo === 'LIBRO' && (
+                <LibroRegistroOperativo
+                  catalogos={catalogos}
+                  refreshTrigger={refreshTrigger}
+                  onAbrirDetalle={abrirDetallePorId}
+                  onEditarRegistro={abrirEdicionPorId}
+                  onVerEnMapa={(lat, lng, id) => {
+                    setFocoMapa({ lat, lng, id });
+                    setModulo('MAPA');
+                  }}
+                  onIrNuevoProcedimiento={() => irA('CARGA')}
+                />
+              )}
 
-          <button
-            type="button"
-            onClick={() => setModulo('CATALOGOS')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap transition-colors ${
-              modulo === 'CATALOGOS'
-                ? 'bg-blue-700 text-white shadow-sm'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <Settings className="w-4 h-4" />
-            <span>Catálogos</span>
-          </button>
-        </nav>
-      </header>
+              {modulo === 'ESTADISTICAS' && <MatrizEstadisticas catalogos={catalogos} refreshTrigger={refreshTrigger} />}
 
-      {/* Contenedor Principal de Pantallas */}
-      <main className="flex-1 min-h-0 relative">
-        {modulo === 'MAPA' && (
-          <MapaOperativo
-            googleMapsApiKey={googleMapsApiKey}
-            catalogos={catalogos}
-            focoMapa={focoMapa}
-            onLimpiarFocoMapa={() => setFocoMapa(null)}
-            onAbrirDetalle={abrirDetallePorId}
-            onIrFormularioConBorrador={(borrador) => {
-              setRegistroEditar(null);
-              setBorradorMapa(borrador);
-              setModulo('CARGA');
-            }}
-            refreshTrigger={refreshTrigger}
-            onDatosActualizados={notificarCambioDatos}
-          />
-        )}
+              {modulo === 'CATALOGOS' && esAdmin && (
+                <AdministracionCatalogos
+                  catalogos={catalogos}
+                  onCatalogosActualizados={recargarCatalogos}
+                  onAviso={mostrarAviso}
+                />
+              )}
+            </PageTransition>
+          )}
+        </main>
+        {!esMapa && <InstitutionalFooter />}
+      </div>
 
-        {modulo === 'CARGA' && (
-          <FormularioProcedimiento
-            catalogos={catalogos}
-            registroEditar={registroEditar}
-            borradorMapa={borradorMapa}
-            onGuardadoExitoso={() => {
-              setRegistroEditar(null);
-              setBorradorMapa(null);
-              notificarCambioDatos();
-            }}
-            onCancelarEdicion={() => {
-              setRegistroEditar(null);
-              setBorradorMapa(null);
-            }}
-          />
-        )}
-
-        {modulo === 'LIBRO' && (
-          <LibroRegistroOperativo
-            catalogos={catalogos}
-            refreshTrigger={refreshTrigger}
-            onAbrirDetalle={abrirDetallePorId}
-            onEditarRegistro={abrirEdicionPorId}
-            onVerEnMapa={(lat, lng, id) => {
-              setFocoMapa({ lat, lng, id });
-              setModulo('MAPA');
-            }}
-            onIrNuevoProcedimiento={() => {
-              setRegistroEditar(null);
-              setBorradorMapa(null);
-              setModulo('CARGA');
-            }}
-          />
-        )}
-
-        {modulo === 'ESTADISTICAS' && (
-          <MatrizEstadisticas catalogos={catalogos} refreshTrigger={refreshTrigger} />
-        )}
-
-        {modulo === 'CATALOGOS' && (
-          <AdministracionCatalogos
-            catalogos={catalogos}
-            onCatalogosActualizados={recargarCatalogos}
-          />
-        )}
-      </main>
-
-      {/* Modal global de Ficha Policial Completa */}
+      {/* Ficha completa del registro, global a todos los módulos */}
       {detalleModal && (
         <ModalDetalleProcedimiento
           detalle={detalleModal}
@@ -304,6 +536,7 @@ export const App: React.FC = () => {
             await api.eliminarProcedimiento(id);
             setDetalleModal(null);
             notificarCambioDatos();
+            mostrarAviso('Registro eliminado');
           }}
           onVerEnMapa={(lat, lng, id) => {
             setFocoMapa({ lat, lng, id });
@@ -311,6 +544,8 @@ export const App: React.FC = () => {
           }}
         />
       )}
+
+      <Toast aviso={aviso} />
     </div>
   );
 };

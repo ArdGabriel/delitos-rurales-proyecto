@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Layers, Crosshair, Trash2 } from 'lucide-react';
+import { Layers, Crosshair, Satellite, Trash2 } from 'lucide-react';
 
 const TUCUMAN_DEFAULT: [number, number] = [-26.885, -65.22];
 
@@ -39,7 +39,7 @@ export const SelectorMapaUbicacion: React.FC<Props> = ({ latitud, longitud, onCh
       'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
       { maxZoom: 19 }
     );
-    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'map-tiles-streets' });
 
     sat.addTo(map);
     labels.addTo(map);
@@ -95,7 +95,7 @@ export const SelectorMapaUbicacion: React.FC<Props> = ({ latitud, longitud, onCh
 
     const pinIcon = L.divIcon({
       className: 'dgdrya-custom-pin',
-      html: `<div style="width:30px;height:38px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.5));"><svg viewBox="0 0 36 44" width="30" height="38"><path d="M18 2C9.7 2 3 8.7 3 17c0 10.6 15 25 15 25s15-14.4 15-25C33 8.7 26.3 2 18 2z" fill="#1d4ed8" stroke="#ffffff" stroke-width="3"/><circle cx="18" cy="17" r="5" fill="#ffffff"/></svg></div>`,
+      html: `<div style="width:30px;height:38px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.5));"><svg viewBox="0 0 36 44" width="30" height="38"><path d="M18 2C9.7 2 3 8.7 3 17c0 10.6 15 25 15 25s15-14.4 15-25C33 8.7 26.3 2 18 2z" fill="var(--accent)" stroke="#ffffff" stroke-width="3"/><circle cx="18" cy="17" r="5" fill="#ffffff"/></svg></div>`,
       iconSize: [30, 38],
       iconAnchor: [15, 36],
     });
@@ -113,42 +113,33 @@ export const SelectorMapaUbicacion: React.FC<Props> = ({ latitud, longitud, onCh
   }, [latitud, longitud]);
 
   return (
-    <div className="border border-slate-300 rounded-md overflow-hidden bg-slate-100">
-      <div className="bg-slate-800 text-white px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="text-slate-200">
-          Haga clic en el mapa (o arrastre el marcador) para fijar la ubicación exacta
-        </span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setVistaSat((v) => !v)}
-            className="inline-flex items-center gap-1 bg-slate-700 hover:bg-slate-600 px-2 py-1 rounded text-[11px] font-medium"
-          >
-            <Layers className="w-3 h-3" />
-            {vistaSat ? 'Cambiar a Calles' : 'Cambiar a Satélite'}
-          </button>
-          <button
-            type="button"
-            onClick={() => mapRef.current?.setView(TUCUMAN_DEFAULT, 8)}
-            className="inline-flex items-center gap-1 bg-slate-700 hover:bg-slate-600 px-2 py-1 rounded text-[11px] font-medium"
-          >
-            <Crosshair className="w-3 h-3" />
+    <div className="picker-map">
+      <div className="picker-map-bar">
+        <span>Hacé clic en el mapa o arrastrá el marcador para fijar la ubicación.</span>
+        <div className="picker-map-actions">
+          <div className="segmented" role="group" aria-label="Vista del mapa">
+            <button type="button" aria-pressed={vistaSat} onClick={() => setVistaSat(true)}>
+              <Satellite size={14} aria-hidden="true" />
+              Satelital
+            </button>
+            <button type="button" aria-pressed={!vistaSat} onClick={() => setVistaSat(false)}>
+              <Layers size={14} aria-hidden="true" />
+              Calles
+            </button>
+          </div>
+          <button type="button" className="btn sm" onClick={() => mapRef.current?.setView(TUCUMAN_DEFAULT, 8)}>
+            <Crosshair size={16} aria-hidden="true" />
             Tucumán
           </button>
           {(latitud || longitud) && (
-            <button
-              type="button"
-              onClick={() => onChange('', '')}
-              className="inline-flex items-center gap-1 bg-red-700/80 hover:bg-red-700 px-2 py-1 rounded text-[11px] font-medium"
-              title="Quitar coordenadas"
-            >
-              <Trash2 className="w-3 h-3" />
-              Limpiar Pin
+            <button type="button" className="btn sm ghost danger" onClick={() => onChange('', '')}>
+              <Trash2 size={16} aria-hidden="true" />
+              Quitar pin
             </button>
           )}
         </div>
       </div>
-      <div ref={containerRef} className="h-64 w-full cursor-crosshair" />
+      <div ref={containerRef} className="picker-map-canvas" />
     </div>
   );
 };

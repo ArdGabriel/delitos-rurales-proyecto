@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, MapPin, ShieldCheck, AlertTriangle, ArrowRight, Save } from 'lucide-react';
+import { X, MapPin, ShieldCheck, AlertTriangle, AlertCircle, ArrowRight, Save } from 'lucide-react';
 import {
   CatalogosPayload,
   ClaseRegistro,
@@ -9,6 +9,7 @@ import {
 } from '../types/domain';
 import { api } from '../services/api';
 import { getNowLocalInputValue } from '../utils/formatters';
+import { Modal, Morph } from './Motion';
 
 interface Props {
   latitud: number;
@@ -92,121 +93,110 @@ export const ModalCargaRapidaMapa: React.FC<Props> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-4">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]">
-        {/* Cabecera */}
-        <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <MapPin className="w-5 h-5 text-blue-400 shrink-0" />
-            <div>
-              <h2 className="text-base font-semibold tracking-tight">
-                Carga Georreferenciada Directa en Mapa
-              </h2>
-              <p className="text-xs text-slate-300 tabular-nums">
-                Coordenadas seleccionadas: Lat <span className="font-mono text-white">{latFixed}</span> | Lng{' '}
-                <span className="font-mono text-white">{lngFixed}</span>
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded transition-colors"
-            title="Cerrar"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+  const irFormularioCompleto = () =>
+    onIrFormularioCompleto({
+      clase_registro: claseRegistro,
+      fecha_hora: fechaHora,
+      nro_expediente_acta: nroExpediente,
+      dependencia_id: dependenciaId,
+      tipo_procedimiento: tipoProcedimiento,
+      tipificacion_id: tipificacionId,
+      es_evasion_tributaria: esLey26735,
+      ley_aplicada: leyAplicada,
+      localidad_paraje: localidadParaje,
+      latitud: latFixed,
+      longitud: lngFixed,
+      estado_hecho: estadoHecho,
+      observaciones,
+      usuario_carga: usuarioCarga,
+    });
 
-        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4">
+  return (
+    <Modal onClose={onClose} labelledBy="carga-rapida-titulo" maxWidth={720}>
+      <div className="modal-head">
+        <div>
+          <h2 id="carga-rapida-titulo">Cargar en este punto</h2>
+          <p>
+            <MapPin size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
+            {latFixed}, {lngFixed}
+          </p>
+        </div>
+        <button type="button" className="btn ghost icon" onClick={onClose} aria-label="Cerrar">
+          <X size={20} aria-hidden="true" />
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit}>
+        <div className="modal-body">
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3.5 py-2.5 rounded">
-              {error}
+            <div className="error-box" role="alert">
+              <AlertCircle size={18} aria-hidden="true" />
+              <span>{error}</span>
             </div>
           )}
 
-          {/* Selector Clase de Registro */}
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-              Clase de Registro Operativo
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setClaseRegistro('HECHO_DENUNCIADO');
-                  setEstadoHecho('ACTIVO');
-                }}
-                className={`flex items-center gap-3 p-3 rounded-md border text-left transition-all ${
-                  claseRegistro === 'HECHO_DENUNCIADO'
-                    ? 'border-red-600 bg-red-50/70 ring-1 ring-red-600'
-                    : 'border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <div className="w-9 h-9 rounded-full bg-red-100 text-red-700 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-sm font-semibold text-slate-900">Hecho Denunciado / Tipificado</div>
-                  <div className="text-xs text-slate-600">Alerta en mapa delictivo (no altera planilla de secuestros)</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setClaseRegistro('PROCEDIMIENTO');
-                  setEstadoHecho('ESCLARECIDO');
-                }}
-                className={`flex items-center gap-3 p-3 rounded-md border text-left transition-all ${
-                  claseRegistro === 'PROCEDIMIENTO'
-                    ? 'border-blue-700 bg-blue-50/70 ring-1 ring-blue-700'
-                    : 'border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-sm font-semibold text-slate-900">Procedimiento Realizado</div>
-                  <div className="text-xs text-slate-600">Operativo policial efectivo (suma a estadísticas)</div>
-                </div>
-              </button>
-            </div>
+          <div className="option-grid" role="group" aria-label="Clase de registro">
+            <button
+              type="button"
+              className="option-card danger-kind"
+              aria-pressed={claseRegistro === 'HECHO_DENUNCIADO'}
+              onClick={() => {
+                setClaseRegistro('HECHO_DENUNCIADO');
+                setEstadoHecho('ACTIVO');
+              }}
+              data-autofocus
+            >
+              <span className="option-icon">
+                <AlertTriangle size={18} aria-hidden="true" />
+              </span>
+              <span>
+                <strong>Hecho denunciado</strong>
+                <small>Alerta en el mapa delictivo. No suma a la planilla de secuestros.</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="option-card"
+              aria-pressed={claseRegistro === 'PROCEDIMIENTO'}
+              onClick={() => {
+                setClaseRegistro('PROCEDIMIENTO');
+                setEstadoHecho('ESCLARECIDO');
+              }}
+            >
+              <span className="option-icon">
+                <ShieldCheck size={18} aria-hidden="true" />
+              </span>
+              <span>
+                <strong>Procedimiento realizado</strong>
+                <small>Operativo policial efectivo. Suma a las estadísticas.</small>
+              </span>
+            </button>
           </div>
 
-          {/* Grilla de datos principales */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Fecha y Hora *</label>
-              <input
-                type="datetime-local"
-                required
-                value={fechaHora}
-                onChange={(e) => setFechaHora(e.target.value)}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">N° Expediente / Acta / Denuncia</label>
+          <div className="form-grid">
+            <label className="field">
+              <span className="field-label">
+                Fecha y hora<span className="req">*</span>
+              </span>
+              <input type="datetime-local" required value={fechaHora} onChange={(e) => setFechaHora(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field-label">N° de expediente, acta o denuncia</span>
               <input
                 type="text"
-                placeholder="Ej: DEN-2015/26 o ACTA-790/26"
+                placeholder="DEN-2015/26"
                 value={nroExpediente}
                 onChange={(e) => setNroExpediente(e.target.value)}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
               />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Tipificación del Hecho / Operativo *</label>
+            </label>
+            <label className="field span-all">
+              <span className="field-label">
+                Tipificación<span className="req">*</span>
+              </span>
               <select
                 required
                 value={tipificacionId}
                 onChange={(e) => setTipificacionId(e.target.value ? Number(e.target.value) : '')}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm bg-white focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
               >
                 {tipActivas.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -214,15 +204,15 @@ export const ModalCargaRapidaMapa: React.FC<Props> = ({
                   </option>
                 ))}
               </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Dependencia Interviniente *</label>
+            </label>
+            <label className="field span-all">
+              <span className="field-label">
+                Dependencia interviniente<span className="req">*</span>
+              </span>
               <select
                 required
                 value={dependenciaId}
                 onChange={(e) => setDependenciaId(e.target.value ? Number(e.target.value) : '')}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm bg-white focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
               >
                 {depActivas.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -230,49 +220,41 @@ export const ModalCargaRapidaMapa: React.FC<Props> = ({
                   </option>
                 ))}
               </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Encuadre *</label>
-                <select
-                  value={tipoProcedimiento}
-                  onChange={(e) => setTipoProcedimiento(e.target.value as TipoProcedimiento)}
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm bg-white focus:border-blue-600 focus:outline-none"
-                >
-                  <option value="CAUSA">CAUSA</option>
-                  <option value="INFRACCION">INFRACCIÓN</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Estado *</label>
-                <select
-                  value={estadoHecho}
-                  onChange={(e) => setEstadoHecho(e.target.value as EstadoHecho)}
-                  className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm bg-white focus:border-blue-600 focus:outline-none"
-                >
-                  <option value="ACTIVO">ACTIVO</option>
-                  <option value="EN_INVESTIGACION">EN INVESTIGACIÓN</option>
-                  <option value="ESCLARECIDO">ESCLARECIDO</option>
-                  <option value="ARCHIVADO">ARCHIVADO</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Localidad / Paraje / Ruta y Km *</label>
+            </label>
+            <label className="field">
+              <span className="field-label">
+                Encuadre<span className="req">*</span>
+              </span>
+              <select value={tipoProcedimiento} onChange={(e) => setTipoProcedimiento(e.target.value as TipoProcedimiento)}>
+                <option value="CAUSA">Causa</option>
+                <option value="INFRACCION">Infracción</option>
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">
+                Estado<span className="req">*</span>
+              </span>
+              <select value={estadoHecho} onChange={(e) => setEstadoHecho(e.target.value as EstadoHecho)}>
+                <option value="ACTIVO">Activo</option>
+                <option value="EN_INVESTIGACION">En investigación</option>
+                <option value="ESCLARECIDO">Esclarecido</option>
+                <option value="ARCHIVADO">Archivado</option>
+              </select>
+            </label>
+            <label className="field span-all">
+              <span className="field-label">
+                Localidad, paraje, ruta y km<span className="req">*</span>
+              </span>
               <input
                 type="text"
                 required
-                placeholder="Ej: Paraje Las Piedritas, RP 304 Km 38 - Burruyacú"
+                placeholder="Paraje Las Piedritas, RP 304 km 38, Burruyacú"
                 value={localidadParaje}
                 onChange={(e) => setLocalidadParaje(e.target.value)}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
               />
-            </div>
-
-            <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded px-3 py-2">
-              <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+            </label>
+            <div className="inline-band span-all">
+              <label className="check-field">
                 <input
                   type="checkbox"
                   checked={esLey26735}
@@ -283,80 +265,51 @@ export const ModalCargaRapidaMapa: React.FC<Props> = ({
                       setLeyAplicada('Ley 26.735 - Régimen Penal Tributario');
                     }
                   }}
-                  className="rounded border-slate-300 text-blue-700 focus:ring-blue-600 w-4 h-4"
                 />
-                Aplicar Ley 26.735 (Evasión Tributaria / Carga Irregular)
+                Ley 26.735 (evasión tributaria o carga irregular)
               </label>
-
               <input
                 type="text"
-                placeholder="Ley / Artículo aplicado (opcional)"
+                aria-label="Ley o artículo aplicado"
+                placeholder="Ley o artículo aplicado (opcional)"
                 value={leyAplicada}
                 onChange={(e) => setLeyAplicada(e.target.value)}
-                className="flex-1 min-w-[210px] rounded border border-slate-300 px-2.5 py-1 text-xs bg-white focus:border-blue-600 focus:outline-none"
               />
             </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Síntesis / Observaciones</label>
+            <label className="field span-all">
+              <span className="field-label">Síntesis u observaciones</span>
               <textarea
                 rows={2}
-                placeholder="Breve reseña del hecho denunciado o procedimiento efectuado..."
+                placeholder="Breve reseña del hecho o del procedimiento"
                 value={observaciones}
                 onChange={(e) => setObservaciones(e.target.value)}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
               />
-            </div>
+            </label>
           </div>
+        </div>
 
-          {/* Botonera inferior */}
-          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                onIrFormularioCompleto({
-                  clase_registro: claseRegistro,
-                  fecha_hora: fechaHora,
-                  nro_expediente_acta: nroExpediente,
-                  dependencia_id: dependenciaId,
-                  tipo_procedimiento: tipoProcedimiento,
-                  tipificacion_id: tipificacionId,
-                  es_evasion_tributaria: esLey26735,
-                  ley_aplicada: leyAplicada,
-                  localidad_paraje: localidadParaje,
-                  latitud: latFixed,
-                  longitud: lngFixed,
-                  estado_hecho: estadoHecho,
-                  observaciones,
-                  usuario_carga: usuarioCarga,
-                })
-              }
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-2 rounded transition-colors"
-            >
-              Cargar con Secuestros / Detenidos / Vehículos
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="flex items-center gap-2 ml-auto">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={guardando}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded shadow-sm disabled:opacity-50"
-              >
-                <Save className="w-4 h-4" />
-                {guardando ? 'Guardando...' : 'Guardar en Mapa'}
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="modal-foot">
+          <button type="button" className="text-link spacer" onClick={irFormularioCompleto}>
+            Cargar con secuestros, personas y vehículos
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" className="btn primary" disabled={guardando}>
+            <Morph id={guardando ? 'guardando' : 'guardar'} className="button-label">
+              {guardando ? (
+                'Guardando…'
+              ) : (
+                <>
+                  <Save size={16} aria-hidden="true" />
+                  Guardar en el mapa
+                </>
+              )}
+            </Morph>
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 };
