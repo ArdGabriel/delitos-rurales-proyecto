@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seedDemoDataIfEmpty } from './seed.ts';
 import { seedUsuariosIfEmpty } from './seedUsuarios.ts';
+import { ejecutarMigraciones } from './migrations.ts';
+import { seedCatalogosHecho } from './seedCatalogosHecho.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,6 +36,8 @@ export function getDb(): DatabaseSync {
   const schemaPath = path.resolve(__dirname, 'schema.sqlite.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
   db.exec(schemaSql);
+  ejecutarMigraciones(db);
+  seedCatalogosHecho(db);
 
   seedDemoDataIfEmpty(db);
   seedUsuariosIfEmpty(db);

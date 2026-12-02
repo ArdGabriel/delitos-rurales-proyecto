@@ -1,15 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { Building2, MapPin, Package, Ruler, Plus, Power, Search, AlertCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Building2, MapPin, Package, Ruler, Plus, Power, Search, AlertCircle, Globe, Save } from 'lucide-react';
 import { CatalogosPayload } from '../types/domain';
 import { api } from '../services/api';
 import { buildMarkerHtml, COLORES_PIN_SUGERIDOS, ICONOS_DISPONIBLES } from '../utils/formatters';
 
-type Tab = 'DEPENDENCIAS' | 'TIPIFICACIONES' | 'CATEGORIAS' | 'UNIDADES';
+type Tab = 'DEPENDENCIAS' | 'TIPIFICACIONES' | 'CATEGORIAS' | 'UNIDADES' | 'GOOGLE_MAPS';
 
 interface Props {
   catalogos: CatalogosPayload;
   onCatalogosActualizados: () => void;
   onAviso: (texto: string, tipo?: 'ok' | 'error') => void;
+  onApiKeyActualizada?: () => Promise<void> | void;
+  tabInicial?: Tab;
 }
 
 function EstadoActivo({ activo, femenino = false }: { activo: boolean; femenino?: boolean }) {
@@ -20,10 +22,39 @@ function EstadoActivo({ activo, femenino = false }: { activo: boolean; femenino?
   );
 }
 
-export const AdministracionCatalogos: React.FC<Props> = ({ catalogos, onCatalogosActualizados, onAviso }) => {
-  const [tabActiva, setTabActiva] = useState<Tab>('DEPENDENCIAS');
+export const AdministracionCatalogos: React.FC<Props> = ({
+  catalogos,
+  onCatalogosActualizados,
+  onAviso,
+  onApiKeyActualizada,
+  tabInicial = 'DEPENDENCIAS',
+}) => {
+  const [tabActiva, setTabActiva] = useState<Tab>(tabInicial);
   const [error, setError] = useState<string | null>(null);
   const [cambiando, setCambiando] = useState<string | null>(null);
+
+  const [ajustesGmaps, setAjustesGmaps] = useState<{
+    googleMapsConfigurada: boolean;
+    googleMapsKeyEnmascarada: string;
+    origen: string;
+  } | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+
+  const cargarAjustes = async () => {
+    try {
+      setAjustesGmaps(await api.getAjustes());
+    } catch {
+      // ignorar
+    }
+  };
+
+  useEffect(() => {
+    setTabActiva(tabInicial);
+  }, [tabInicial]);
+
+  useEffect(() => {
+    cargarAjustes();
+  }, []);
 
   // Formulario de dependencia
   const [depNombre, setDepNombre] = useState('');
@@ -90,7 +121,7 @@ export const AdministracionCatalogos: React.FC<Props> = ({ catalogos, onCatalogo
     }
   };
 
-  const tabs: Array<{ id: Tab; label: string; icono: React.ReactNode; cantidad: number }> = [
+  const tabs: Array<{ id: Tab; label: string; icono: React.ReactNode; cantidad?: number }> = [
     { id: 'DEPENDENCIAS', label: 'Dependencias', icono: <Building2 size={16} aria-hidden="true" />, cantidad: catalogos.dependencias.length },
     { id: 'TIPIFICACIONES', label: 'Tipificaciones', icono: <MapPin size={16} aria-hidden="true" />, cantidad: catalogos.tipificaciones.length },
     { id: 'CATEGORIAS', label: 'Categorías de secuestro', icono: <Package size={16} aria-hidden="true" />, cantidad: catalogos.categoriasSecuestro.length },
@@ -119,7 +150,7 @@ export const AdministracionCatalogos: React.FC<Props> = ({ catalogos, onCatalogo
           >
             {t.icono}
             {t.label}
-            <span className="count">{t.cantidad}</span>
+            {t.cantidad !== undefined && <span className="count">{t.cantidad}</span>}
           </button>
         ))}
       </div>
@@ -596,6 +627,72 @@ export const AdministracionCatalogos: React.FC<Props> = ({ catalogos, onCatalogo
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {tabActiva === 'GOOGLE_MAPS' && (
+        <div className="panel" style={{ maxWidth: 740, display: 'grid', gap: 16 }}>
+          <div className="panel-heading" style={{ marginBottom: 0 }}>
+            <div>
+              <h2>Configuración de Google Maps</h2>
+              <p>
+                Pegá o actualizá la API Key de Google Maps sin tocar código. Habilita en el mapa las vistas Calles, Satelital, Híbrido, Street View (Pegman) y el autocompletado de direcciones (Places / Geocoding). El Mapa Leaflet / Esri sigue siempre activo.
+              </p>
+            </div>
+            <span className={`status ${ajustesGmaps?.googleMapsConfigurada ? 'ok' : 'warn'}`}>
+              {ajustesGmaps?.googleMapsConfigurada ? 'Configurada' : 'Sin clave'}
+            </span>
+          </div>
+
+          <div className="notice">
+            <Globe size={18} aria-hidden="true" />
+            <div>
+              <strong>Estado:</strong>{' '}
+              {ajustesGmaps?.googleMapsConfigurada
+                ? `${ajustesGmaps.googleMapsKeyEnmascarada} (origen: ${
+                    ajustesGmaps.origen === 'PANEL' ? 'Panel Admin' : '.env'
+                  })`
+                : 'No hay clave guardada actualmente. También podés definir VITE_GOOGLE_MAPS_API_KEY o GOOGLE_MAPS_API_KEY en .env.'}
+            </div>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setError(null);
+              try {
+                await api.guardarGoogleMapsKey(apiKeyInput.trim());
+                localStorage.setItem('dgdrya_motor_mapa', apiKeyInput.trim() ? 'GOOGLE' : 'LEAFLET');
+                const teniaValor = Boolean(apiKeyInput.trim());
+                setApiKeyInput('');
+                await cargarAjustes();
+                await onApiKeyActualizada?.();
+                onAviso(teniaValor ? 'API Key de Google Maps actualizada' : 'API Key eliminada');
+              } catch (err: any) {
+                setError(err?.message || 'No se pudo guardar la clave.');
+              }
+            }}
+            style={{ display: 'grid', gap: 10 }}
+          >
+            <label className="field">
+              <span className="field-label">API Key de Google Maps Platform</span>
+              <div className="field-with-plus">
+                <input
+                  type="text"
+                  placeholder="AIzaSy…"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                />
+                <button type="submit" className="btn primary">
+                  <Save size={16} aria-hidden="true" />
+                  Guardar clave
+                </button>
+              </div>
+              <span className="field-hint">
+                En Google Cloud habilitá Maps JavaScript API, Places API y Geocoding API. Dejá vacío y guardá para quitar la clave del panel.
+              </span>
+            </label>
+          </form>
         </div>
       )}
     </div>

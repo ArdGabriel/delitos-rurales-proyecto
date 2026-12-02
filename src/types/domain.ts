@@ -3,6 +3,11 @@ export type TipoProcedimiento = 'CAUSA' | 'INFRACCION';
 export type EstadoHecho = 'ACTIVO' | 'EN_INVESTIGACION' | 'ESCLARECIDO' | 'ARCHIVADO';
 export type TipoDatoUnidad = 'ENTERO' | 'DECIMAL';
 
+export type TipoAltaHecho = 'HECHO_GENERAL' | 'DENUNCIA' | 'PROCEDIMIENTO' | 'OPERATIVO';
+export type FranjaHoraria = 'MADRUGADA' | 'MANANA' | 'TARDE' | 'NOCHE';
+export type SexoPersona = 'MASCULINO' | 'FEMENINO' | 'OTRO' | 'NO_CONSTA';
+export type SituacionCausante = 'NO_CONSTA' | 'PROCESAL' | 'CONTRAVENCIONAL' | 'DEMORADO' | 'CAPTURA';
+
 export type ResultadoAllanamiento = 'POSITIVO' | 'NEGATIVO';
 export type SituacionPersona = 'PROCESAL' | 'CONTRAVENCIONAL' | 'DEMORADO' | 'CAPTURA';
 
@@ -69,6 +74,62 @@ export interface TipificacionMapa {
   activo: boolean;
 }
 
+export interface Jurisdiccion {
+  id: number;
+  nombre: string;
+  latitud: number | null;
+  longitud: number | null;
+  activo: boolean;
+}
+
+export interface OpcionSimple {
+  id: number;
+  nombre: string;
+  activo: boolean;
+}
+
+export interface DelitoCatalogo {
+  id: number;
+  nombre: string;
+  tipificacion_id: number | null;
+  activo: boolean;
+}
+
+export interface ModusOperandiCatalogo {
+  id: number;
+  delito_id: number;
+  nombre: string;
+  activo: boolean;
+}
+
+export interface ElementoSustraidoCatalogo {
+  id: number;
+  nombre: string;
+  es_personalizado: boolean;
+  activo: boolean;
+}
+
+export interface PersonaFicha {
+  id?: number;
+  apellido_nombre: string;
+  sexo: SexoPersona;
+  edad: number | null;
+  dni: string;
+  direccion: string;
+}
+
+export interface CausanteFicha {
+  id?: number;
+  apellido_nombre: string;
+  alias: string;
+  sexo: SexoPersona;
+  edad: number | null;
+  dni: string;
+  direccion: string;
+  situacion_procesal: SituacionCausante;
+  descripcion: string;
+}
+
 export interface Allanamiento {
   id?: number;
   procedimiento_id?: number;
@@ -78,6 +139,17 @@ export interface Allanamiento {
   longitud: number | null;
   juzgado_interviniente: string;
   observaciones: string;
+  jurisdiccion_id?: number | null;
+  jurisdiccion_nombre?: string | null;
+  dependencia_id?: number | null;
+  dependencia_nombre?: string | null;
+  id_allanamiento?: string | null;
+  fecha_allanamiento?: string | null;
+  hora_allanamiento?: string | null;
+  lugar_hecho_id?: number | null;
+  lugar_hecho_nombre?: string | null;
+  detalle_lugar_id?: number | null;
+  detalle_lugar_nombre?: string | null;
 }
 
 export interface PersonaInvolucrada {
@@ -150,6 +222,32 @@ export interface ProcedimientoResumen {
   observaciones: string | null;
   usuario_carga: string | null;
   creado_en: string;
+  tipo_alta?: TipoAltaHecho | null;
+  es_procedimiento_denuncia?: boolean;
+  jurisdiccion_id?: number | null;
+  jurisdiccion_nombre?: string | null;
+  direccion_hecho?: string | null;
+  dia_semana?: string | null;
+  franja_horaria?: FranjaHoraria | null;
+  lugar_hecho_id?: number | null;
+  lugar_hecho_nombre?: string | null;
+  detalle_lugar_id?: number | null;
+  detalle_lugar_nombre?: string | null;
+  resuelto?: boolean | null;
+  resuelto_por?: string[];
+  delito_id?: number | null;
+  delito_nombre?: string | null;
+  modus_operandi_id?: number | null;
+  modus_operandi_nombre?: string | null;
+  vehiculos_utilizados?: string[];
+  desc_vehiculos_utilizados?: string | null;
+  armas_utilizadas?: string[];
+  detalle_arma?: string | null;
+  detalle_elementos_sustraidos?: string | null;
+  detalle_elementos_secuestrados?: string | null;
+  pdf_nombre?: string | null;
+  pdf_archivo?: string | null;
+  tiene_pdf?: boolean;
   total_allanamientos?: number;
   total_personas?: number;
   total_vehiculos?: number;
@@ -163,6 +261,10 @@ export interface ProcedimientoDetalle extends ProcedimientoResumen {
   vehiculos: VehiculoSecuestrado[];
   animales: AnimalInvolucrado[];
   secuestros: SecuestroElemento[];
+  elementos_sustraidos: string[];
+  victimas: PersonaFicha[];
+  denunciantes: PersonaFicha[];
+  causantes: CausanteFicha[];
 }
 
 export interface CatalogosPayload {
@@ -170,13 +272,19 @@ export interface CatalogosPayload {
   unidades: UnidadMedida[];
   categoriasSecuestro: CategoriaSecuestro[];
   tipificaciones: TipificacionMapa[];
+  jurisdicciones: Jurisdiccion[];
+  lugaresHecho: OpcionSimple[];
+  detallesLugar: OpcionSimple[];
+  delitos: DelitoCatalogo[];
+  modusOperandi: ModusOperandiCatalogo[];
+  elementosSustraidos: ElementoSustraidoCatalogo[];
 }
 
 export interface MesColumna {
-  key: string;       // Ej: "2026-11"
+  key: string;
   anio: number;
   mes: number;
-  etiqueta: string;  // Ej: "NOV 25" o "ENE"
+  etiqueta: string;
   nombreLargo: string;
 }
 
@@ -189,7 +297,7 @@ export interface FilaMatrizMensual {
   unidad_codigo: string;
   unidad_nombre: string;
   tipo_dato: TipoDatoUnidad;
-  valoresMensuales: Record<string, number>; // key = "YYYY-MM"
+  valoresMensuales: Record<string, number>;
   total: number;
   procedimientosAsociados?: number;
 }

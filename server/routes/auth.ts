@@ -119,8 +119,8 @@ usuariosRouter.post('/', (req, res) => {
     const nombre = String(b.nombre_completo || '').trim();
     const password = String(b.password || '');
     const rol = b.rol === 'ADMIN' ? 'ADMIN' : 'USUARIO';
-    if (!/^[a-z0-9._-]{3,50}$/.test(username)) {
-      res.status(400).json({ error: 'El usuario debe tener 3-50 caracteres (letras, números, punto, guion).' });
+    if (!/^[a-z0-9._@+-]{3,80}$/.test(username)) {
+      res.status(400).json({ error: 'El usuario debe tener 3-80 caracteres (letras, números, punto, guion, @).' });
       return;
     }
     if (!nombre) {
@@ -210,11 +210,13 @@ usuariosRouter.post('/:id/reset-password', (req, res) => {
 ajustesRouter.use(requireAuth, requireAdmin);
 
 ajustesRouter.get('/', (_req, res) => {
-  const k = getSetting('google_maps_api_key') || process.env.GOOGLE_MAPS_API_KEY || '';
+  const envKey = process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || '';
+  const panelKey = getSetting('google_maps_api_key') || '';
+  const k = (panelKey || envKey).trim();
   res.json({
-    googleMapsConfigurada: Boolean(k.trim()),
+    googleMapsConfigurada: Boolean(k),
     googleMapsKeyEnmascarada: k ? `${k.slice(0, 6)}…${k.slice(-4)}` : '',
-    origen: getSetting('google_maps_api_key') ? 'PANEL' : process.env.GOOGLE_MAPS_API_KEY ? 'ENV' : 'NINGUNA',
+    origen: panelKey.trim() ? 'PANEL' : envKey.trim() ? 'ENV' : 'NINGUNA',
   });
 });
 

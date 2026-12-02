@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getDb } from '../db/connection.ts';
+import { requireAdmin } from '../middleware/auth.ts';
 
 export const catalogosRouter = Router();
 
@@ -32,29 +33,202 @@ catalogosRouter.get('/', (_req, res) => {
       .prepare('SELECT id, nombre, color_pin, icono, activo FROM cat_tipificaciones_mapa ORDER BY activo DESC, id ASC')
       .all() as Array<{ id: number; nombre: string; color_pin: string; icono: string; activo: number }>;
 
+    const jurisdicciones = db
+      .prepare('SELECT id, nombre, latitud, longitud, activo FROM cat_jurisdicciones WHERE activo = 1 ORDER BY nombre ASC')
+      .all()
+      .map((j: any) => ({
+        id: Number(j.id),
+        nombre: j.nombre,
+        latitud: j.latitud !== null ? Number(j.latitud) : null,
+        longitud: j.longitud !== null ? Number(j.longitud) : null,
+        activo: Boolean(j.activo),
+      }));
+
+    const lugaresHecho = db
+      .prepare('SELECT id, nombre, activo FROM cat_lugares_hecho WHERE activo = 1 ORDER BY nombre ASC')
+      .all()
+      .map((l: any) => ({ id: Number(l.id), nombre: l.nombre, activo: Boolean(l.activo) }));
+
+    const detallesLugar = db
+      .prepare('SELECT id, nombre, activo FROM cat_detalles_lugar WHERE activo = 1 ORDER BY nombre ASC')
+      .all()
+      .map((d: any) => ({ id: Number(d.id), nombre: d.nombre, activo: Boolean(d.activo) }));
+
+    const delitos = db
+      .prepare('SELECT id, nombre, tipificacion_id, activo FROM cat_delitos WHERE activo = 1 ORDER BY nombre ASC')
+      .all()
+      .map((d: any) => ({
+        id: Number(d.id),
+        nombre: d.nombre,
+        tipificacion_id: d.tipificacion_id !== null ? Number(d.tipificacion_id) : null,
+        activo: Boolean(d.activo),
+      }));
+
+    const modusOperandi = db
+      .prepare('SELECT id, delito_id, nombre, activo FROM cat_modus_operandi WHERE activo = 1 ORDER BY nombre ASC')
+      .all()
+      .map((m: any) => ({
+        id: Number(m.id),
+        delito_id: Number(m.delito_id),
+        nombre: m.nombre,
+        activo: Boolean(m.activo),
+      }));
+
+    const elementosSustraidos = db
+      .prepare('SELECT id, nombre, es_personalizado, activo FROM cat_elementos_sustraidos WHERE activo = 1 ORDER BY nombre ASC')
+      .all()
+      .map((e: any) => ({
+        id: Number(e.id),
+        nombre: e.nombre,
+        es_personalizado: Boolean(e.es_personalizado),
+        activo: Boolean(e.activo),
+      }));
+
     res.json({
       dependencias: dependenciasRaw.map((d) => ({
         ...d,
+        id: Number(d.id),
         activa: Boolean(d.activa),
       })),
       unidades,
       categoriasSecuestro: categoriasRaw.map((c) => ({
         ...c,
+        id: Number(c.id),
         permite_origen: Boolean(c.permite_origen),
         activo: Boolean(c.activo),
       })),
       tipificaciones: tipificacionesRaw.map((t) => ({
         ...t,
+        id: Number(t.id),
         activo: Boolean(t.activo),
       })),
+      jurisdicciones,
+      lugaresHecho,
+      detallesLugar,
+      delitos,
+      modusOperandi,
+      elementosSustraidos,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Error al obtener catálogos' });
   }
 });
 
-// Dependencias Policiales
-catalogosRouter.post('/dependencias', (req, res) => {
+// Altas rápidas desde el Wizard (botones "+") — disponibles para todo usuario autenticado
+catalogosRouter.post('/detalles-lugar', (req, res) => {
+  try {
+    const db = getDb();
+    const nombre = String(req.body?.nombre || '').trim();
+    if (!nombre) {
+      res.status(400).json({ error: 'El nombre del detalle de lugar es obligatorio.' });
+      return;
+    }
+    const existente = db.prepare('SELECT id, nombre FROM cat_detalles_lugar WHERE lower(nombre) = lower(?)').get(nombre) as any;
+    if (existente) {
+      res.status(200).json({ id: Number(existente.id), nombre: existente.nombre, activo: true });
+      return;
+    }
+    const r = db.prepare('INSERT INTO cat_detalles_lugar (nombre, activo) VALUES (?, 1)').run(nombre);
+    res.status(201).json({ id: Number(r.lastInsertRowid), nombre, activo: true });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'No se pudo agregar el detalle del lugar.' });
+  }
+});
+
+catalogosRouter.post('/delitos', (req, res) => {
+  try {
+    const db = getDb();
+    const nombre = String(req.body?.nombre || '').trim();
+    const tipificacionId = req.body?.tipificacion_id ? Number(req.body.tipificacion_id) : null;
+    if (!nombre) {
+      res.status(400).json({ error: 'El nombre del delito es obligatorio.' });
+      return;
+    }
+    const existente = db.prepare('SELECT id, nombre, tipificacion_id FROM cat_delitos WHERE lower(nombre) = lower(?)').get(nombre) as any;
+    if (existente) {
+      res.status(200).json({
+        id: Number(existente.id),
+        nombre: existente.nombre,
+        tipificacion_id: existente.tipificacion_id ? Number(existente.tipificacion_id) : null,
+        activo: true,
+      });
+      return;
+    }
+    let tipFinal = tipificacionId;
+    if (!tipFinal) {
+      const defTip = db.prepare('SELECT id FROM cat_tipificaciones_mapa ORDER BY id ASC LIMIT 1').get() as { id: number } | undefined;
+      tipFinal = defTip ? Number(defTip.id) : null;
+    }
+    const r = db.prepare('INSERT INTO cat_delitos (nombre, tipificacion_id, activo) VALUES (?, ?, 1)').run(nombre, tipFinal);
+    const delitoId = Number(r.lastInsertRowid);
+    db.prepare('INSERT OR IGNORE INTO cat_modus_operandi (delito_id, nombre, activo) VALUES (?, ?, 1)').run(delitoId, 'Sin datos');
+    res.status(201).json({ id: delitoId, nombre, tipificacion_id: tipFinal, activo: true });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'No se pudo agregar el delito.' });
+  }
+});
+
+catalogosRouter.post('/modus-operandi', (req, res) => {
+  try {
+    const db = getDb();
+    const delitoId = Number(req.body?.delito_id);
+    const nombre = String(req.body?.nombre || '').trim();
+    if (!delitoId || !nombre) {
+      res.status(400).json({ error: 'Debe seleccionar un delito e indicar el modus operandi.' });
+      return;
+    }
+    const existente = db
+      .prepare('SELECT id, delito_id, nombre FROM cat_modus_operandi WHERE delito_id = ? AND lower(nombre) = lower(?)')
+      .get(delitoId, nombre) as any;
+    if (existente) {
+      res.status(200).json({
+        id: Number(existente.id),
+        delito_id: Number(existente.delito_id),
+        nombre: existente.nombre,
+        activo: true,
+      });
+      return;
+    }
+    const r = db
+      .prepare('INSERT INTO cat_modus_operandi (delito_id, nombre, activo) VALUES (?, ?, 1)')
+      .run(delitoId, nombre);
+    res.status(201).json({ id: Number(r.lastInsertRowid), delito_id: delitoId, nombre, activo: true });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'No se pudo agregar el modus operandi.' });
+  }
+});
+
+catalogosRouter.post('/elementos-sustraidos', (req, res) => {
+  try {
+    const db = getDb();
+    const nombre = String(req.body?.nombre || '').trim();
+    if (!nombre) {
+      res.status(400).json({ error: 'El nombre del elemento es obligatorio.' });
+      return;
+    }
+    const existente = db
+      .prepare('SELECT id, nombre, es_personalizado FROM cat_elementos_sustraidos WHERE lower(nombre) = lower(?)')
+      .get(nombre) as any;
+    if (existente) {
+      res.status(200).json({
+        id: Number(existente.id),
+        nombre: existente.nombre,
+        es_personalizado: Boolean(existente.es_personalizado),
+        activo: true,
+      });
+      return;
+    }
+    const r = db
+      .prepare('INSERT INTO cat_elementos_sustraidos (nombre, es_personalizado, activo) VALUES (?, 1, 1)')
+      .run(nombre);
+    res.status(201).json({ id: Number(r.lastInsertRowid), nombre, es_personalizado: true, activo: true });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'No se pudo agregar el elemento sustraído.' });
+  }
+});
+
+// Administración estructural de catálogos — Reservado a rol ADMIN
+catalogosRouter.post('/dependencias', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const nombre = String(req.body.nombre || '').trim();
@@ -85,7 +259,7 @@ catalogosRouter.post('/dependencias', (req, res) => {
   }
 });
 
-catalogosRouter.patch('/dependencias/:id', (req, res) => {
+catalogosRouter.patch('/dependencias/:id', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const id = Number(req.params.id);
@@ -116,8 +290,7 @@ catalogosRouter.patch('/dependencias/:id', (req, res) => {
   }
 });
 
-// Tipificaciones del Mapa
-catalogosRouter.post('/tipificaciones', (req, res) => {
+catalogosRouter.post('/tipificaciones', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const nombre = String(req.body.nombre || '').trim();
@@ -150,7 +323,7 @@ catalogosRouter.post('/tipificaciones', (req, res) => {
   }
 });
 
-catalogosRouter.patch('/tipificaciones/:id', (req, res) => {
+catalogosRouter.patch('/tipificaciones/:id', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const id = Number(req.params.id);
@@ -179,8 +352,7 @@ catalogosRouter.patch('/tipificaciones/:id', (req, res) => {
   }
 });
 
-// Categorías de Secuestro
-catalogosRouter.post('/categorias-secuestro', (req, res) => {
+catalogosRouter.post('/categorias-secuestro', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const rubro = String(req.body.rubro || '').trim().toUpperCase();
@@ -217,7 +389,7 @@ catalogosRouter.post('/categorias-secuestro', (req, res) => {
   }
 });
 
-catalogosRouter.patch('/categorias-secuestro/:id', (req, res) => {
+catalogosRouter.patch('/categorias-secuestro/:id', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const id = Number(req.params.id);
@@ -257,8 +429,7 @@ catalogosRouter.patch('/categorias-secuestro/:id', (req, res) => {
   }
 });
 
-// Unidades de medida
-catalogosRouter.post('/unidades', (req, res) => {
+catalogosRouter.post('/unidades', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const codigo = String(req.body.codigo || '')

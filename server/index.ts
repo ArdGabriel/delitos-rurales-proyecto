@@ -23,7 +23,7 @@ const app = express();
 const PORT = Number(process.env.PORT || 3001);
 
 app.use(cors({ origin: true, credentials: true }));
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '30mb' }));
 app.use(cookieParser());
 
 // Pública: login / logout / sesión
@@ -31,7 +31,12 @@ app.use('/api/auth', authRouter);
 
 // Protegidas: requieren sesión
 app.get('/api/config', requireAuth, (_req, res) => {
-  const key = (getSetting('google_maps_api_key') || process.env.GOOGLE_MAPS_API_KEY || '').trim();
+  const key = (
+    getSetting('google_maps_api_key') ||
+    process.env.VITE_GOOGLE_MAPS_API_KEY ||
+    process.env.GOOGLE_MAPS_API_KEY ||
+    ''
+  ).trim();
   res.json({
     googleMapsApiKey: key,
     institucion: 'Dirección General de Delitos Rurales y Ambientales (DGDRyA)',
@@ -39,12 +44,7 @@ app.get('/api/config', requireAuth, (_req, res) => {
   });
 });
 
-app.use(
-  '/api/catalogos',
-  requireAuth,
-  (req, res, next) => (req.method === 'GET' ? next() : requireAdmin(req, res, next)),
-  catalogosRouter
-);
+app.use('/api/catalogos', requireAuth, catalogosRouter);
 app.use('/api/procedimientos', requireAuth, procedimientosRouter);
 app.use('/api/estadisticas', requireAuth, estadisticasRouter);
 app.use('/api/usuarios', usuariosRouter);

@@ -1,7 +1,11 @@
 import {
   CatalogosPayload,
+  DelitoCatalogo,
+  ElementoSustraidoCatalogo,
   EstadoHecho,
   MatrizMensualResponse,
+  ModusOperandiCatalogo,
+  OpcionSimple,
   ProcedimientoDetalle,
   ProcedimientoResumen,
 } from '../types/domain';
@@ -148,6 +152,36 @@ export const api = {
     requestJson('/api/catalogos/unidades', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  crearDetalleLugar: (nombre: string) =>
+    requestJson<OpcionSimple>('/api/catalogos/detalles-lugar', {
+      method: 'POST',
+      body: JSON.stringify({ nombre }),
+    }),
+
+  crearDelito: (nombre: string, tipificacion_id?: number | null) =>
+    requestJson<DelitoCatalogo>('/api/catalogos/delitos', {
+      method: 'POST',
+      body: JSON.stringify({ nombre, tipificacion_id }),
+    }),
+
+  crearModusOperandi: (delito_id: number, nombre: string) =>
+    requestJson<ModusOperandiCatalogo>('/api/catalogos/modus-operandi', {
+      method: 'POST',
+      body: JSON.stringify({ delito_id, nombre }),
+    }),
+
+  crearElementoSustraido: (nombre: string) =>
+    requestJson<ElementoSustraidoCatalogo>('/api/catalogos/elementos-sustraidos', {
+      method: 'POST',
+      body: JSON.stringify({ nombre }),
+    }),
+
+  subirPdfDenuncia: (nombre: string, base64: string) =>
+    requestJson<{ pdf_nombre: string; pdf_archivo: string }>('/api/procedimientos/pdf', {
+      method: 'POST',
+      body: JSON.stringify({ nombre, base64 }),
     }),
 
   listarProcedimientos: (filtros?: Record<string, string | number | undefined>) => {

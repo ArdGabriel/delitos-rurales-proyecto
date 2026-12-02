@@ -10,10 +10,13 @@ import {
   PlusCircle,
   RotateCcw,
   FileSearch,
+  FileText,
+  Trash2,
 } from 'lucide-react';
 import { CatalogosPayload, ProcedimientoResumen } from '../types/domain';
 import { api } from '../services/api';
 import { ESTADO_BADGE_STYLES, formatFechaHoraAR } from '../utils/formatters';
+import { DelitoIconSvg } from '../utils/delitoIcons';
 
 // Solo los anexos cargados, para que la columna no empuje Estado y Acciones fuera de la vista.
 const anexosTexto = (r: ProcedimientoResumen) =>
@@ -28,6 +31,7 @@ const anexosTexto = (r: ProcedimientoResumen) =>
 
 interface Props {
   catalogos: CatalogosPayload;
+  esAdmin: boolean;
   refreshTrigger: number;
   onAbrirDetalle: (id: number) => void;
   onEditarRegistro: (id: number) => void;
@@ -37,6 +41,7 @@ interface Props {
 
 export const LibroRegistroOperativo: React.FC<Props> = ({
   catalogos,
+  esAdmin,
   refreshTrigger,
   onAbrirDetalle,
   onEditarRegistro,
@@ -50,6 +55,22 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
   const [registros, setRegistros] = useState<ProcedimientoResumen[] | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmBorrarId, setConfirmBorrarId] = useState<number | null>(null);
+  const [borrandoId, setBorrandoId] = useState<number | null>(null);
+
+  const eliminarRegistro = async (id: number) => {
+    setBorrandoId(id);
+    setError(null);
+    try {
+      await api.eliminarProcedimiento(id);
+      setConfirmBorrarId(null);
+      await cargarListado();
+    } catch (err: any) {
+      setError(err?.message || 'No se pudo eliminar el registro.');
+    } finally {
+      setBorrandoId(null);
+    }
+  };
 
   const cargarListado = async () => {
     setCargando(true);
@@ -226,8 +247,23 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
                         <span className="cell-secondary">{r.tipo_procedimiento === 'INFRACCION' ? 'Infracción' : 'Causa'}</span>
                       </td>
                       <td className="libro-celda-texto">
-                        <span className="cell-strong">{r.tipificacion_nombre || '—'}</span>
-                        <span className="cell-secondary">{r.localidad_paraje || '—'}</span>
+                        <div className="attr-delito-cell">
+                          <DelitoIconSvg
+                            delitoNombre={r.delito_nombre}
+                            tipificacionNombre={r.tipificacion_nombre}
+                            modusNombre={r.modus_operandi_nombre}
+                            colorPin={r.color_pin}
+                            claseRegistro={r.clase_registro}
+                            size={24}
+                          />
+                          <div>
+                            <span className="cell-strong">{r.delito_nombre || r.tipificacion_nombre || '—'}</span>
+                            <span className="cell-secondary">
+                              {r.direccion_hecho || r.localidad_paraje || '—'}
+                              {r.jurisdiccion_nombre ? ` · ${r.jurisdiccion_nombre}` : ''}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td className="libro-celda-texto">{r.dependencia_nombre || '—'}</td>
                       <td style={{ minWidth: 120 }}>
@@ -240,6 +276,18 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
                       </td>
                       <td className="num">
                         <div className="row-actions">
+                          {r.tiene_pdf && (
+                            <a
+                              href={`/api/procedimientos/${r.id}/pdf`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn icon"
+                              aria-label="Abrir PDF de denuncia"
+                              title={r.pdf_nombre || 'Abrir PDF de denuncia'}
+                            >
+                              <FileText size={16} aria-hidden="true" />
+                            </a>
+                          )}
                           {r.latitud !== null && r.longitud !== null && (
                             <button
                               type="button"
@@ -260,15 +308,48 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
                           >
                             <Eye size={16} aria-hidden="true" />
                           </button>
-                          <button
-                            type="button"
-                            className="btn icon"
-                            onClick={() => onEditarRegistro(r.id)}
-                            aria-label="Editar registro"
-                            title="Editar registro"
-                          >
-                            <Edit3 size={16} aria-hidden="true" />
-                          </button>
+                          {esAdmin && (
+                            <button
+                              type="button"
+                              className="btn icon"
+                              onClick={() => onEditarRegistro(r.id)}
+                              aria-label="Editar registro"
+                              title="Editar registro"
+                            >
+                              <Edit3 size={16} aria-hidden="true" />
+                            </button>
+                          )}
+                          {esAdmin &&
+                            (confirmBorrarId === r.id ? (
+                              <span className="attr-confirm-inline">
+                                <button
+                                  type="button"
+                                  className="btn sm danger solid"
+                                  disabled={borrandoId === r.id}
+                                  onClick={() => eliminarRegistro(r.id)}
+                                >
+                                  {borrandoId === r.id ? '…' : 'Borrar'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn sm ghost"
+                                  disabled={borrandoId === r.id}
+                                  onClick={() => setConfirmBorrarId(null)}
+                                >
+                                  No
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn icon danger"
+                                onClick={() => setConfirmBorrarId(r.id)}
+                                aria-label="Borrar hecho"
+                                title="Borrar hecho"
+                              >
+                                <Trash2 size={16} aria-hidden="true" />
+                              </button>
+                            ))}
                         </div>
                       </td>
                     </tr>

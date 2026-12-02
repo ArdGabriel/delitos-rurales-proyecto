@@ -577,3 +577,1729 @@
   .sidebar { transform: none; opacity: 0; transition: opacity var(--t-base) ease, visibility 0s linear var(--t-base); }
   .sidebar.mobile-open { opacity: 1; transition: opacity var(--t-base) ease, visibility 0s; }
 }
+
+
+/* ============================================================================
+   Extensión Consola Operativa: Asistente Guiado (Wizard 8 Pasos), Combobox y Google Maps
+   Respeta íntegramente los tokens de los tres temas (escudo, azul-noche, azul-dia).
+============================================================================ */
+.wizard-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+}
+.modal .wizard-shell {
+  max-height: calc(100dvh - 32px);
+}
+.wizard-head {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.wizard-head-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 20px 10px;
+}
+.wizard-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.wizard-title-row h2 {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  margin: 0;
+}
+.wizard-subtitle {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+.wizard-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.wizard-pdf-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px 5px 6px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+}
+.wizard-pdf-name {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.wizard-pdf-name.loaded {
+  color: var(--ok);
+  font-weight: 700;
+}
+.wizard-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 20px 10px;
+  overflow-x: auto;
+}
+.wizard-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--t-fast) ease, color var(--t-fast) ease, border-color var(--t-fast) ease;
+}
+.wizard-step-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.wizard-step-btn.done {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.wizard-step-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.wizard-progress-track {
+  height: 4px;
+  width: 100%;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.wizard-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--t-base) var(--ease-out);
+}
+.wizard-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+}
+.wizard-body-inner {
+  max-width: 980px;
+  margin: 0 auto;
+  display: grid;
+  gap: 16px;
+}
+.wizard-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 20px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.wizard-foot-note {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.wizard-foot-note .req {
+  color: var(--danger);
+  font-weight: 700;
+}
+.wizard-foot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.wizard-scroll-box {
+  max-height: 250px;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-auto-rows: minmax(38px, auto);
+  align-content: start;
+  gap: 8px;
+}
+.field-with-plus {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.field-with-plus > select,
+.field-with-plus > input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* BuscadorSelect (Combobox con filtro) */
+.combo-wrap {
+  position: relative;
+}
+.combo-trigger {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-base);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+.combo-trigger.placeholder > span:first-child {
+  color: var(--text-3);
+}
+.combo-menu {
+  position: absolute;
+  z-index: 90;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.combo-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+.combo-search input {
+  min-height: 30px !important;
+  padding: 4px 6px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: var(--fs-sm) !important;
+}
+.combo-list {
+  max-height: 210px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+.combo-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+.combo-item:hover {
+  background: var(--surface-2);
+}
+.combo-item.selected {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.combo-item small {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+/* Buscador flotante en Mapa y Google Places Autocomplete */
+.map-search-form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: min(290px, 60vw);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+}
+.map-search-form > svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.map-search-form input {
+  min-height: 34px !important;
+  padding: 4px 68px 4px 32px !important;
+  border: 0 !important;
+  background: transparent !important;
+  font-size: var(--fs-xs) !important;
+  box-shadow: none !important;
+}
+.map-search-actions {
+  position: absolute;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+/* Sin recuadro rectangular de foco sobre polígonos SVG de Leaflet */
+.leaflet-container path.leaflet-interactive:focus,
+.leaflet-container path.leaflet-interactive:focus-visible {
+  outline: none !important;
+}
+
+.map-point-card {
+  position: absolute;
+  z-index: 840;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(450px, calc(100% - 28px));
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+.map-point-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 14px 9px;
+}
+
+.map-point-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.map-point-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-point-kicker {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 2px;
+}
+
+.map-point-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.map-point-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 12px 59px;
+}
+
+.map-point-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-point-chip.jur {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-text);
+}
+
+.map-point-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+}
+
+.map-point-actions.single {
+  grid-template-columns: 1fr;
+}
+
+.map-point-actions .btn {
+  width: 100%;
+  justify-content: center;
+  height: 36px;
+  min-height: 36px;
+}
+.gmaps-empty-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--map-bg);
+}
+.pac-container {
+  z-index: 2600 !important;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font);
+}
+.pac-item {
+  color: var(--text);
+  border-top-color: var(--line);
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.pac-item:hover {
+  background: var(--surface-2);
+}
+.pac-item-query {
+  color: var(--text);
+}
+
+
+/* ============================================================================
+   MAPA OPERATIVO UNIFICADO: BARRA SUPERIOR FIJA + PANEL COLAPSABLE + REFERENCIA
+   ============================================================================ */
+.map-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  background: var(--bg);
+}
+
+.map-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  z-index: 410;
+}
+
+.map-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.map-toolbar .btn,
+.map-toolbar select,
+.map-toolbar .map-search-form {
+  height: 38px;
+  min-height: 38px;
+}
+
+.map-toolbar select {
+  padding: 0 28px 0 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.map-toolbar .map-search-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: none;
+}
+
+.map-toolbar .map-search-input {
+  border: 0;
+  background: transparent;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 4px;
+  width: min(230px, 42vw);
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.map-toolbar .map-search-input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.map-toolbar .map-search-form .btn {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+.map-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.map-body .map-canvas {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+/* Secciones colapsables en el panel lateral del mapa */
+.map-accordion {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.map-accordion-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-align: left;
+}
+
+.map-accordion-head:hover {
+  background: var(--surface);
+}
+
+.map-accordion-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  gap: 10px;
+}
+
+/* Cuadro de Referencia en el panel lateral */
+.ref-box {
+  display: grid;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.ref-group {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.ref-group-title {
+  padding: 6px 10px;
+  background: var(--surface-2);
+  font-weight: 700;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+
+.ref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+}
+
+.ref-row:last-child {
+  border-bottom: 0;
+}
+
+.ref-row-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ref-row-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ref-row b {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.ref-subtotal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: var(--surface-2);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ref-total-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-weight: 800;
+  font-size: 0.82rem;
+}
+
+.ref-esclarecidos {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.ref-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  border: 1.5px solid var(--surface);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+
+/* Cabecera alineada y Stepper moderno del Wizard */
+.wizard-head-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px 12px;
+}
+
+.wizard-head-title h2 {
+  margin: 0;
+  font-size: 1.22rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.wizard-head-title p {
+  margin: 3px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-2);
+}
+
+.wizard-head-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 0 24px 14px;
+}
+
+.wizard-head-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.wizard-pill-h10 {
+  height: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wizard-coord-box {
+  height: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.wizard-coord-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.wizard-coord-action {
+  height: 100%;
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--accent-text);
+  padding: 0 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.wizard-coord-action:hover {
+  background: var(--accent-soft);
+}
+
+.wizard-head-bar .btn {
+  height: 40px;
+  min-height: 40px;
+}
+
+.wizard-head-bar .filter-chip {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  margin: 0;
+  border-radius: var(--r-md);
+}
+
+.wizard-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 24px 10px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.wizard-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 11px 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.wizard-step-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.wizard-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.wizard-step-btn.done {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-text);
+}
+
+.wizard-step-btn.done .wizard-step-num {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.wizard-step-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.wizard-step-btn.active .wizard-step-num {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+}
+
+/* ============================================================================
+   PASO 8 — ELEMENTOS SECUESTRADOS (PÍLDORAS DE RUBRO + GRILLA 3 COL + TABLA)
+   ============================================================================ */
+.secuestro-selector-panel {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.secuestro-selector-top {
+  padding: 14px 16px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+
+.secuestro-selector-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rubro-pills-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.rubro-pill {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rubro-pill:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.rubro-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.rubro-pill.has-selected:not(.active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.rubro-pill-count {
+  font-size: 0.7rem;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+/* IMPORTANTE: display:block en el contenedor con scroll evita que CSS Grid colapse las tarjetas */
+.secuestro-cards-scroll {
+  display: block;
+  max-height: 295px;
+  overflow-y: auto;
+  padding: 14px 16px;
+  background: var(--surface);
+}
+
+.secuestro-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 10px;
+}
+
+.secuestro-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 58px;
+  padding: 10px 13px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+}
+
+.secuestro-card:hover {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.secuestro-card.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.secuestro-card-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.secuestro-card-copy strong {
+  display: block;
+  font-size: 0.83rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secuestro-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 0.71rem;
+  color: var(--text-3);
+}
+
+.secuestro-unit-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-weight: 700;
+  font-size: 0.68rem;
+  color: var(--text-2);
+}
+
+.secuestro-empty-hint {
+  padding: 16px;
+  border-radius: var(--r-md);
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+
+/* ============================================================================
+   TABLA DE ATRIBUTOS ACOPLADA EN LA BASE DEL MAPA OPERATIVO
+   ============================================================================ */
+.attr-drawer {
+  position: relative;
+  z-index: 420;
+  height: 310px;
+  min-height: 220px;
+  max-height: 48vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-top: 2px solid var(--accent);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.16);
+  flex-shrink: 0;
+}
+
+.attr-drawer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.attr-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.attr-drawer-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.attr-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
+}
+
+.attr-drawer-body .data-table th,
+.attr-drawer-body .data-table td {
+  padding: 8px 12px;
+  font-size: 0.78rem;
+  vertical-align: middle;
+}
+
+.attr-delito-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 170px;
+}
+
+.attr-confirm-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+
+/* ============================================================================
+   CONSOLA TÁCTICA GIS — MAPA DELICTUAL (RAIL LATERAL + FLYOUT FILTROS + ESCALA)
+   ============================================================================ */
+.gis-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  background: var(--bg);
+}
+
+.gis-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.gis-rail {
+  width: 224px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 12px;
+  background: var(--side-bg);
+  color: var(--side-text);
+  border-right: 1px solid var(--side-line);
+  overflow-y: auto;
+  z-index: 500;
+}
+
+.gis-rail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 10px;
+  border-bottom: 1px solid var(--side-line);
+  margin-bottom: 2px;
+}
+
+.gis-rail-head img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.gis-rail-head small {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--side-text-2);
+}
+
+.gis-rail-head strong {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--side-text);
+  line-height: 1.2;
+}
+
+.gis-rail-section {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--side-text-2);
+  padding: 8px 4px 2px;
+}
+
+.gis-btn {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--side-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.gis-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.gis-btn.active {
+  background: var(--side-active-bg, rgba(255, 255, 255, 0.18));
+  border-color: var(--side-active-text, #ffffff);
+  color: var(--side-active-text, #ffffff);
+  font-weight: 700;
+}
+
+.gis-btn.cta {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.gis-btn.cta:hover {
+  filter: brightness(1.06);
+}
+
+.gis-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #2563EB;
+  color: #FFFFFF;
+  font-size: 0.7rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.gis-badge.red {
+  background: #DC2626;
+}
+
+/* Panel flotante de Filtros / Capas / Referencia junto al rail */
+.gis-flyout {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 820;
+  width: min(330px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+.gis-flyout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.gis-flyout-head strong {
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.gis-flyout-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: grid;
+  gap: 11px;
+}
+
+.gis-flyout-foot {
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.gis-flyout-foot .btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.gis-field-kicker {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 4px;
+}
+
+/* Selector múltiple desplegable de Comisarías dentro del flyout */
+.gis-multi-box {
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.gis-multi-trigger {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 11px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.84rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.gis-multi-panel {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.gis-multi-list {
+  max-height: 155px;
+  overflow-y: auto;
+  display: grid;
+  gap: 3px;
+}
+
+.gis-multi-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.gis-multi-item:hover {
+  background: var(--surface-2);
+}
+
+/* Tarjeta superior derecha (Mapas, Medir distancia, Escala 1 : X) */
+.gis-topright-card {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 800;
+  width: 196px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  padding: 8px 10px;
+  display: grid;
+  gap: 7px;
+  font-size: 0.78rem;
+}
+
+.gis-topright-card select {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 24px 0 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 6px;
+}
+
+.gis-ruler-btn {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.gis-ruler-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.gis-scale-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  font-size: 0.75rem;
+  color: var(--text-2);
+}
+
+.gis-scale-val {
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rosa de los vientos inferior derecha */
+.gis-compass {
+  position: absolute;
+  right: 54px;
+  bottom: 22px;
+  z-index: 780;
+  pointer-events: none;
+  opacity: 0.85;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+
+@media (max-width: 900px) {
+  .gis-rail {
+    width: 184px;
+    padding: 10px 8px;
+  }
+}
+
+
+/* ============================================================================
+   MODERNIZACIÓN MAPA OPERATIVO: DOCK FLOTANTE LIMPIO + BARRA DESPLEGABLE + GRÁFICOS
+   ============================================================================ */
+.map-dock {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 810;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  max-width: calc(100% - 235px);
+}
+
+.map-dock-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.map-dock-btn:hover {
+  background: var(--surface-2);
+}
+
+.map-dock-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.map-dock-btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.map-dock-btn.primary:hover {
+  filter: brightness(1.07);
+}
+
+.map-dock-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+  margin: 0 2px;
+}
+
+.map-dock-pill {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Flyouts posicionados limpiamente debajo del dock superior */
+.map-flyout-modern {
+  position: absolute;
+  top: 62px;
+  left: 12px;
+  z-index: 830;
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 80px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+/* Widget compacto superior derecho */
+.map-topright-modern {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 810;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.map-topright-modern select {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 26px 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.map-scale-pill {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Pestaña / Barra inferior siempre accesible para desplegar la Tabla de Atributos */
+.attr-collapsible-wrap {
+  position: relative;
+  z-index: 450;
+  background: var(--surface);
+  border-top: 1px solid var(--line-strong);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.attr-pull-bar {
+  width: 100%;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.attr-pull-bar:hover {
+  background: var(--surface-2);
+}
+
+.attr-pull-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.attr-pull-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.attr-pull-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* Gráficos de barra modernos en PanelAnalisisEstadistico */
+.an-bar-item {
+  display: grid;
+  gap: 5px;
+}
+
+.an-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.82rem;
+}
+
+.an-bar-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.an-bar-stat {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.an-bar-stat strong {
+  color: var(--text);
+}
+
+.an-bar-track {
+  height: 10px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.an-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.an-vchart {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  height: 175px;
+  padding: 12px 6px 4px;
+}
+
+.an-vcol {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.an-vval {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.an-vtrack {
+  flex: 1;
+  width: 100%;
+  max-width: 34px;
+  border-radius: 8px 8px 4px 4px;
+  background: var(--surface-2);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.an-vfill {
+  width: 100%;
+  border-radius: 8px 8px 0 0;
+  background: var(--accent);
+  transition: height 0.35s ease;
+}
+
+.an-vlbl {
+  margin-top: 6px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}

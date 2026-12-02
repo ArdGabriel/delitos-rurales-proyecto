@@ -318,3 +318,96 @@ CREATE TABLE IF NOT EXISTS configuracion (
     clave VARCHAR(60) PRIMARY KEY,
     valor TEXT
 );
+
+
+-- ============================================================================
+-- 12. WIZARD DE CARGA GUIADA: CATÁLOGOS Y TABLAS NUEVAS
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS cat_jurisdicciones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre VARCHAR(100) NOT NULL UNIQUE,
+    latitud DECIMAL(9,6),
+    longitud DECIMAL(9,6),
+    activo BOOLEAN NOT NULL DEFAULT 1 CHECK (activo IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS cat_lugares_hecho (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre VARCHAR(100) NOT NULL UNIQUE,
+    activo BOOLEAN NOT NULL DEFAULT 1 CHECK (activo IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS cat_detalles_lugar (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre VARCHAR(100) NOT NULL UNIQUE,
+    activo BOOLEAN NOT NULL DEFAULT 1 CHECK (activo IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS cat_delitos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre VARCHAR(120) NOT NULL UNIQUE,
+    tipificacion_id INT REFERENCES cat_tipificaciones_mapa(id),
+    activo BOOLEAN NOT NULL DEFAULT 1 CHECK (activo IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS cat_modus_operandi (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    delito_id INT NOT NULL REFERENCES cat_delitos(id),
+    nombre VARCHAR(120) NOT NULL,
+    activo BOOLEAN NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+    UNIQUE (delito_id, nombre)
+);
+
+CREATE TABLE IF NOT EXISTS cat_elementos_sustraidos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre VARCHAR(120) NOT NULL UNIQUE,
+    es_personalizado BOOLEAN NOT NULL DEFAULT 0 CHECK (es_personalizado IN (0, 1)),
+    activo BOOLEAN NOT NULL DEFAULT 1 CHECK (activo IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS elementos_sustraidos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    procedimiento_id BIGINT NOT NULL REFERENCES procedimientos(id) ON DELETE CASCADE,
+    elemento VARCHAR(120) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS victimas_hecho (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    procedimiento_id BIGINT NOT NULL REFERENCES procedimientos(id) ON DELETE CASCADE,
+    apellido_nombre VARCHAR(120),
+    sexo VARCHAR(12) CHECK (sexo IS NULL OR sexo IN ('MASCULINO', 'FEMENINO', 'OTRO', 'NO_CONSTA')),
+    edad INT,
+    dni VARCHAR(20),
+    direccion VARCHAR(200)
+);
+
+CREATE TABLE IF NOT EXISTS denunciantes_hecho (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    procedimiento_id BIGINT NOT NULL REFERENCES procedimientos(id) ON DELETE CASCADE,
+    apellido_nombre VARCHAR(120),
+    sexo VARCHAR(12) CHECK (sexo IS NULL OR sexo IN ('MASCULINO', 'FEMENINO', 'OTRO', 'NO_CONSTA')),
+    edad INT,
+    dni VARCHAR(20),
+    direccion VARCHAR(200)
+);
+
+CREATE TABLE IF NOT EXISTS causantes_hecho (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    procedimiento_id BIGINT NOT NULL REFERENCES procedimientos(id) ON DELETE CASCADE,
+    apellido_nombre VARCHAR(120),
+    alias VARCHAR(80),
+    sexo VARCHAR(12) CHECK (sexo IS NULL OR sexo IN ('MASCULINO', 'FEMENINO', 'OTRO', 'NO_CONSTA')),
+    edad INT,
+    dni VARCHAR(20),
+    direccion VARCHAR(200),
+    situacion_procesal VARCHAR(20) NOT NULL DEFAULT 'NO_CONSTA' CHECK (
+        situacion_procesal IN ('NO_CONSTA', 'PROCESAL', 'CONTRAVENCIONAL', 'DEMORADO', 'CAPTURA')
+    ),
+    descripcion TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_elem_sust_proc ON elementos_sustraidos (procedimiento_id);
+CREATE INDEX IF NOT EXISTS idx_victimas_proc ON victimas_hecho (procedimiento_id);
+CREATE INDEX IF NOT EXISTS idx_denunciantes_proc ON denunciantes_hecho (procedimiento_id);
+CREATE INDEX IF NOT EXISTS idx_causantes_proc ON causantes_hecho (procedimiento_id);

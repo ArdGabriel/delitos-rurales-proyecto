@@ -5,57 +5,42 @@ import {
   BarChart3,
   ClipboardList,
   FilePlus2,
+  KeyRound,
   LogOut,
   Map as MapIcon,
   Menu,
   RefreshCw,
   Settings,
+  Users,
   X,
 } from 'lucide-react';
 import {
   CatalogosPayload,
-  ClaseRegistro,
-  EstadoHecho,
   ProcedimientoDetalle,
-  TipoProcedimiento,
 } from './types/domain';
 import { api, UsuarioSesion } from './services/api';
 import { MapaOperativo } from './components/MapaOperativo';
-import { FormularioProcedimiento } from './components/FormularioProcedimiento';
+import { CoordenadasInicialesWizard, WizardCargaHecho } from './components/WizardCargaHecho';
 import { LibroRegistroOperativo } from './components/LibroRegistroOperativo';
 import { MatrizEstadisticas } from './components/MatrizEstadisticas';
 import { AdministracionCatalogos } from './components/AdministracionCatalogos';
+import { AdministracionUsuarios } from './components/AdministracionUsuarios';
 import { ModalDetalleProcedimiento } from './components/ModalDetalleProcedimiento';
+import { ModalPassword } from './components/ModalPassword';
 import { InstitutionalFooter } from './components/InstitutionalFooter';
 import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { Login } from './components/Login';
 import { Aviso, Morph, PageTransition, Toast } from './components/Motion';
 
-type ModuloActivo = 'MAPA' | 'CARGA' | 'LIBRO' | 'ESTADISTICAS' | 'CATALOGOS';
-
-type BorradorMapa = {
-  clase_registro: ClaseRegistro;
-  fecha_hora: string;
-  nro_expediente_acta: string;
-  dependencia_id: number | '';
-  tipo_procedimiento: TipoProcedimiento;
-  tipificacion_id: number | '';
-  es_evasion_tributaria: boolean;
-  ley_aplicada: string;
-  localidad_paraje: string;
-  latitud: number;
-  longitud: number;
-  estado_hecho: EstadoHecho;
-  observaciones: string;
-  usuario_carga: string;
-};
+type ModuloActivo = 'MAPA' | 'CARGA' | 'LIBRO' | 'ESTADISTICAS' | 'CATALOGOS' | 'USUARIOS';
 
 const MODULOS: Array<{ id: ModuloActivo; label: string; seccion: string; icon: typeof MapIcon; soloAdmin?: boolean }> = [
   { id: 'MAPA', label: 'Mapa operativo', seccion: 'Operaciones', icon: MapIcon },
-  { id: 'CARGA', label: 'Cargar procedimiento', seccion: 'Operaciones', icon: FilePlus2 },
+  { id: 'CARGA', label: 'Cargar hecho', seccion: 'Operaciones', icon: FilePlus2 },
   { id: 'LIBRO', label: 'Libro operativo', seccion: 'Operaciones', icon: ClipboardList },
   { id: 'ESTADISTICAS', label: 'Estadísticas mensuales', seccion: 'Análisis', icon: BarChart3 },
   { id: 'CATALOGOS', label: 'Catálogos', seccion: 'Administración', icon: Settings, soloAdmin: true },
+  { id: 'USUARIOS', label: 'Usuarios', seccion: 'Administración', icon: Users, soloAdmin: true },
 ];
 
 const iniciales = (nombre?: string) =>
@@ -82,7 +67,10 @@ export const App: React.FC = () => {
   const [avisoLogin, setAvisoLogin] = useState<string | null>(null);
 
   const [modulo, setModulo] = useState<ModuloActivo>('MAPA');
-  const [googleMapsApiKey, setGoogleMapsApiKey] = useState<string>('');
+  const [tabCatalogos, setTabCatalogos] = useState<'DEPENDENCIAS' | 'TIPIFICACIONES' | 'CATEGORIAS' | 'UNIDADES' | 'GOOGLE_MAPS'>('DEPENDENCIAS');
+  const [googleMapsApiKey, setGoogleMapsApiKey] = useState<string>(
+    ((import.meta as any).env?.VITE_GOOGLE_MAPS_API_KEY as string) || ''
+  );
   const [catalogos, setCatalogos] = useState<CatalogosPayload | null>(null);
   const [errorInicial, setErrorInicial] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
@@ -92,12 +80,13 @@ export const App: React.FC = () => {
   const [flash, setFlash] = useState(0);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [menuMovil, setMenuMovil] = useState(false);
+  const [mostrarModalClave, setMostrarModalClave] = useState(false);
 
   // Estados compartidos entre módulos
   const [detalleModal, setDetalleModal] = useState<ProcedimientoDetalle | null>(null);
   const [registroEditar, setRegistroEditar] = useState<ProcedimientoDetalle | null>(null);
+  const [coordenadasCarga, setCoordenadasCarga] = useState<CoordenadasInicialesWizard | null>(null);
   const [focoMapa, setFocoMapa] = useState<{ lat: number; lng: number; id?: number } | null>(null);
-  const [borradorMapa, setBorradorMapa] = useState<BorradorMapa | null>(null);
 
   const sidebarRef = useRef<HTMLElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -118,7 +107,9 @@ export const App: React.FC = () => {
     setErrorInicial(null);
     try {
       const [cfg, cats] = await Promise.all([api.getConfig(), api.getCatalogos()]);
-      setGoogleMapsApiKey(cfg.googleMapsApiKey || '');
+      setGoogleMapsApiKey(
+        cfg.googleMapsApiKey || ((import.meta as any).env?.VITE_GOOGLE_MAPS_API_KEY as string) || ''
+      );
       setCatalogos(cats);
       marcarActualizado();
     } catch (err: any) {
@@ -127,7 +118,6 @@ export const App: React.FC = () => {
     }
   };
 
-  // Al abrir: ¿hay sesión? Con sesión se cargan catálogos y configuración; sin sesión se muestra el ingreso.
   useEffect(() => {
     api
       .me()
@@ -139,7 +129,6 @@ export const App: React.FC = () => {
     if (usuario) cargarInicial();
   }, [usuario?.id]);
 
-  // Una respuesta 401 de cualquier módulo (api.ts) devuelve al ingreso con un aviso.
   useEffect(() => {
     const vencida = () => {
       setUsuario((actual) => {
@@ -148,14 +137,16 @@ export const App: React.FC = () => {
       });
       setCatalogos(null);
       setDetalleModal(null);
+      setMostrarModalClave(false);
     };
     window.addEventListener('dgdrya:sesion-expirada', vencida);
     return () => window.removeEventListener('dgdrya:sesion-expirada', vencida);
   }, []);
 
-  // Un usuario que no es ADMIN no ve Catálogos (el backend rechaza sus escrituras).
   useEffect(() => {
-    if (usuario && usuario.rol !== 'ADMIN' && modulo === 'CATALOGOS') setModulo('MAPA');
+    if (usuario && usuario.rol !== 'ADMIN' && (modulo === 'CATALOGOS' || modulo === 'USUARIOS')) {
+      setModulo('MAPA');
+    }
   }, [usuario, modulo]);
 
   const salir = async () => {
@@ -170,7 +161,7 @@ export const App: React.FC = () => {
     setModulo('MAPA');
     setDetalleModal(null);
     setRegistroEditar(null);
-    setBorradorMapa(null);
+    setMostrarModalClave(false);
   };
 
   const recargarCatalogos = async () => {
@@ -183,7 +174,8 @@ export const App: React.FC = () => {
   const actualizarTodo = async () => {
     setActualizando(true);
     try {
-      await recargarCatalogos();
+      await cargarInicial();
+      setRefreshTrigger((n) => n + 1);
     } catch (err: any) {
       setSinRespuesta(true);
       mostrarAviso(err.message || 'No se pudo actualizar. Revisá la conexión con el servidor.', 'error');
@@ -210,7 +202,6 @@ export const App: React.FC = () => {
     try {
       const det = await api.obtenerProcedimiento(id);
       setRegistroEditar(det);
-      setBorradorMapa(null);
       setDetalleModal(null);
       setModulo('CARGA');
     } catch (err: any) {
@@ -221,18 +212,21 @@ export const App: React.FC = () => {
   const irA = (id: ModuloActivo) => {
     if (id === 'CARGA') {
       setRegistroEditar(null);
-      setBorradorMapa(null);
+      setCoordenadasCarga(null);
+    }
+    if (id === 'CATALOGOS') {
+      setTabCatalogos('DEPENDENCIAS');
     }
     setModulo(id);
     cerrarMenu();
   };
 
-  // Menú móvil: foco atrapado, Escape cierra y devuelve el foco al botón que lo abrió.
   const cerrarMenu = () => {
     if (!menuMovil) return;
     setMenuMovil(false);
     menuButtonRef.current?.focus();
   };
+
   useEffect(() => {
     const bp = window.matchMedia('(min-width: 981px)');
     const cambio = (e: MediaQueryListEvent) => {
@@ -241,6 +235,7 @@ export const App: React.FC = () => {
     bp.addEventListener('change', cambio);
     return () => bp.removeEventListener('change', cambio);
   }, []);
+
   useEffect(() => {
     if (!menuMovil) return;
     const overflow = document.body.style.overflow;
@@ -298,10 +293,11 @@ export const App: React.FC = () => {
   const esAdmin = usuario.rol === 'ADMIN';
   const modulosVisibles = MODULOS.filter((m) => !m.soloAdmin || esAdmin);
   const actual = MODULOS.find((m) => m.id === modulo) ?? MODULOS[0];
-  const titulo = modulo === 'CARGA' && registroEditar ? 'Editar registro' : actual.label;
+  const titulo = modulo === 'CARGA' && registroEditar ? `Editar hecho #${registroEditar.id}` : actual.label;
   const estadoConexion = actualizando || (!catalogos && !errorInicial) ? 'loading' : sinRespuesta ? 'down' : 'ok';
   const textoConexion = estadoConexion === 'loading' ? 'Actualizando' : estadoConexion === 'down' ? 'Sin respuesta' : 'Conectado';
   const esMapa = modulo === 'MAPA' && Boolean(catalogos);
+  const ocupaViewport = (modulo === 'MAPA' || modulo === 'CARGA') && Boolean(catalogos);
 
   return (
     <div className="app-shell">
@@ -419,9 +415,19 @@ export const App: React.FC = () => {
               </span>
               <div>
                 <strong>{usuario.nombre_completo}</strong>
-                <span>{usuario.jerarquia_cargo || (esAdmin ? 'Administrador' : 'Usuario')}</span>
+                <span>{usuario.jerarquia_cargo || (esAdmin ? 'Administrador' : 'Operador')}</span>
               </div>
             </div>
+            <button
+              className="btn ghost"
+              type="button"
+              onClick={() => setMostrarModalClave(true)}
+              aria-label="Cambiar mi contraseña"
+              title="Cambiar mi contraseña"
+            >
+              <KeyRound size={16} aria-hidden="true" />
+              <span className="logout-label">Mi clave</span>
+            </button>
             <button className="btn ghost" type="button" onClick={salir} aria-label="Salir">
               <LogOut size={17} aria-hidden="true" />
               <span className="logout-label">Salir</span>
@@ -429,7 +435,7 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        <main className={`page-content${esMapa ? ' is-map' : ''}`} id="workspace" tabIndex={-1}>
+        <main className={`page-content${ocupaViewport ? ' is-map' : ''}`} id="workspace" tabIndex={-1}>
           {errorInicial ? (
             <div className="page-stack">
               <div className="error-box" role="alert">
@@ -453,14 +459,14 @@ export const App: React.FC = () => {
             <PageTransition id={modulo}>
               {modulo === 'MAPA' && (
                 <MapaOperativo
-                  googleMapsApiKey={googleMapsApiKey}
                   catalogos={catalogos}
+                  esAdmin={esAdmin}
                   focoMapa={focoMapa}
                   onLimpiarFocoMapa={() => setFocoMapa(null)}
                   onAbrirDetalle={abrirDetallePorId}
-                  onIrFormularioConBorrador={(borrador) => {
+                  onIrACargaConPunto={(coords) => {
                     setRegistroEditar(null);
-                    setBorradorMapa(borrador);
+                    setCoordenadasCarga(coords || null);
                     setModulo('CARGA');
                   }}
                   refreshTrigger={refreshTrigger}
@@ -470,19 +476,26 @@ export const App: React.FC = () => {
               )}
 
               {modulo === 'CARGA' && (
-                <FormularioProcedimiento
+                <WizardCargaHecho
                   catalogos={catalogos}
+                  coordenadasIniciales={coordenadasCarga}
                   registroEditar={registroEditar}
-                  borradorMapa={borradorMapa}
-                  onGuardadoExitoso={() => {
+                  usuarioDependenciaId={usuario.dependencia_id}
+                  onGuardado={(creado) => {
                     setRegistroEditar(null);
-                    setBorradorMapa(null);
+                    setCoordenadasCarga(null);
                     notificarCambioDatos();
+                    if (creado.latitud !== null && creado.longitud !== null) {
+                      setFocoMapa({ lat: creado.latitud, lng: creado.longitud, id: creado.id });
+                    }
+                    setModulo('MAPA');
                   }}
-                  onCancelarEdicion={() => {
+                  onCancelar={() => {
                     setRegistroEditar(null);
-                    setBorradorMapa(null);
+                    setCoordenadasCarga(null);
+                    setModulo('MAPA');
                   }}
+                  onRecargarCatalogos={recargarCatalogos}
                   onAviso={mostrarAviso}
                 />
               )}
@@ -490,6 +503,7 @@ export const App: React.FC = () => {
               {modulo === 'LIBRO' && (
                 <LibroRegistroOperativo
                   catalogos={catalogos}
+                  esAdmin={esAdmin}
                   refreshTrigger={refreshTrigger}
                   onAbrirDetalle={abrirDetallePorId}
                   onEditarRegistro={abrirEdicionPorId}
@@ -506,25 +520,36 @@ export const App: React.FC = () => {
               {modulo === 'CATALOGOS' && esAdmin && (
                 <AdministracionCatalogos
                   catalogos={catalogos}
+                  tabInicial={tabCatalogos}
                   onCatalogosActualizados={recargarCatalogos}
+                  onApiKeyActualizada={cargarInicial}
+                  onAviso={mostrarAviso}
+                />
+              )}
+
+              {modulo === 'USUARIOS' && esAdmin && (
+                <AdministracionUsuarios
+                  catalogos={catalogos}
+                  usuarioActualId={usuario.id}
+                  onApiKeyActualizada={cargarInicial}
                   onAviso={mostrarAviso}
                 />
               )}
             </PageTransition>
           )}
         </main>
-        {!esMapa && <InstitutionalFooter />}
+        {!esMapa && modulo !== 'CARGA' && <InstitutionalFooter />}
       </div>
 
-      {/* Ficha completa del registro, global a todos los módulos */}
+      {/* Ficha completa del registro */}
       {detalleModal && (
         <ModalDetalleProcedimiento
           detalle={detalleModal}
+          esAdmin={esAdmin}
           onClose={() => setDetalleModal(null)}
           onEditar={(det) => {
             setDetalleModal(null);
             setRegistroEditar(det);
-            setBorradorMapa(null);
             setModulo('CARGA');
           }}
           onCambiarEstado={async (id, nuevoEstado) => {
@@ -532,15 +557,34 @@ export const App: React.FC = () => {
             setDetalleModal(act);
             notificarCambioDatos();
           }}
-          onEliminar={async (id) => {
-            await api.eliminarProcedimiento(id);
-            setDetalleModal(null);
-            notificarCambioDatos();
-            mostrarAviso('Registro eliminado');
-          }}
+          onEliminar={
+            esAdmin
+              ? async (id) => {
+                  await api.eliminarProcedimiento(id);
+                  setDetalleModal(null);
+                  notificarCambioDatos();
+                  mostrarAviso('Registro eliminado');
+                }
+              : undefined
+          }
           onVerEnMapa={(lat, lng, id) => {
             setFocoMapa({ lat, lng, id });
             setModulo('MAPA');
+          }}
+        />
+      )}
+
+      {/* Modal de cambio de contraseña propia */}
+      {mostrarModalClave && (
+        <ModalPassword
+          titulo="Cambiar mi contraseña"
+          subtitulo={`Cuenta: ${usuario.username}`}
+          pedirActual
+          onCerrar={() => setMostrarModalClave(false)}
+          onConfirmar={async (actual, nueva) => {
+            await api.cambiarPassword(actual, nueva);
+            setMostrarModalClave(false);
+            mostrarAviso('Contraseña actualizada correctamente');
           }}
         />
       )}
