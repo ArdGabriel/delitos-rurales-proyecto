@@ -45,3 +45,5 @@ Para compilar y servir todo desde un único puerto (`http://127.0.0.1:3001`):
 npm run build
 npm start
 ```
+
+Si el puerto 3001 ya lo usa otro sistema en la misma PC, copiá `.env.example` a `.env` y cambiá `PORT` (por ejemplo `PORT=3030`). El servidor y el proxy de `npm run dev` toman ese mismo puerto.
