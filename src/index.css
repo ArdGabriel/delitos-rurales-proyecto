@@ -1,79 +1,36 @@
 @import 'leaflet/dist/leaflet.css';
+@import './styles/tokens.css';
+@import './styles/consola.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Estilos de elemento: van después del preflight de Tailwind y con la especificidad de un elemento,
+   así una utilidad puntual (por ejemplo, un padding) todavía puede ajustarlos. */
 @layer base {
-  body {
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: calc(var(--header-height) + 16px); scroll-padding-bottom: 128px; }
+  body { margin: 0; min-width: 320px; font-family: var(--font); font-size: var(--fs-base); line-height: 1.5; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, h4 { letter-spacing: -0.015em; text-wrap: balance; color: var(--text); }
+  ::selection { background: var(--accent); color: var(--on-accent); }
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  td, time { font-variant-numeric: tabular-nums; }
+  html.theme-changing *, html.theme-changing *::before, html.theme-changing *::after { transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease, fill 220ms ease !important; }
+
+  input:where(:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"])), select, textarea {
+    width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--field-line); border-radius: var(--r-md);
+    background: var(--bg); color: var(--text); font-size: var(--fs-base); line-height: 1.4; caret-color: var(--accent-text);
+    transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) var(--ease-out), background-color var(--t-fast) ease;
   }
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Ajustes sobrios para popups de Leaflet */
-.leaflet-popup-content-wrapper {
-  border-radius: 0.5rem;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.25), 0 8px 10px -6px rgba(15, 23, 42, 0.15);
-  border: 1px solid #cbd5e1;
-  padding: 0;
-}
-
-.leaflet-popup-content {
-  margin: 0;
-  min-width: 280px;
-}
-
-.leaflet-container {
-  font-family: Inter, system-ui, -apple-system, sans-serif;
-}
-
-/* Pin customizado sin recuadro por defecto de Leaflet */
-.dgdrya-custom-pin {
-  background: transparent !important;
-  border: none !important;
-}
-
-@keyframes pulse-ring {
-  0% {
-    transform: scale(0.9);
-    opacity: 0.85;
-  }
-  70% {
-    transform: scale(1.45);
-    opacity: 0;
-  }
-  100% {
-    transform: scale(1.45);
-    opacity: 0;
-  }
-}
-
-.pin-hecho-pulse::before {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: 9999px;
-  border: 2px solid currentColor;
-  animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
-  pointer-events: none;
-}
-
-/* Scrollbar sutil para paneles y matriz */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-::-webkit-scrollbar-thumb {
-  background: #94a3b8;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #64748b;
+  select { padding-right: 32px; }
+  textarea { resize: vertical; line-height: 1.5; }
+  input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
+  input:where(:not([type="checkbox"]):not([type="radio"])):focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  input:where(:disabled, [readonly]), select:disabled, textarea:where(:disabled, [readonly]) { color: var(--text-2); background: var(--surface-2); }
+  input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
+  input:where([type="checkbox"], [type="radio"]) { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); cursor: pointer; }
+  input:where([type="date"], [type="time"], [type="datetime-local"])::-webkit-calendar-picker-indicator { filter: var(--date-icon-filter, none); cursor: pointer; }
+  :root[data-theme="azul-noche"] { --date-icon-filter: invert(1) opacity(.7); }
+  button { cursor: pointer; }
 }

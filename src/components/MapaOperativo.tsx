@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Filter,
   Flame,
@@ -9,9 +10,13 @@ import {
   ShieldCheck,
   AlertTriangle,
   Eye,
-  ChevronLeft,
-  ChevronRight,
-  PlusCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  MousePointerClick,
+  Satellite,
+  Route,
+  Check,
+  X,
 } from 'lucide-react';
 import {
   CatalogosPayload,
@@ -30,6 +35,7 @@ import {
 } from '../utils/formatters';
 import { LeafletCanvasHeatmap } from '../utils/heatmapLayer';
 import { ModalCargaRapidaMapa } from './ModalCargaRapidaMapa';
+import { CountUp, easeOut } from './Motion';
 
 const TUCUMAN_CENTER: [number, number] = [-26.885, -65.22];
 const TUCUMAN_ZOOM = 8;
@@ -64,7 +70,15 @@ interface Props {
   }) => void;
   refreshTrigger: number;
   onDatosActualizados: () => void;
+  onAviso: (texto: string, tipo?: 'ok' | 'error') => void;
 }
+
+const ESTADOS_FILTRO: Array<{ code: EstadoHecho; label: string }> = [
+  { code: 'ACTIVO', label: 'Activo' },
+  { code: 'EN_INVESTIGACION', label: 'En investigación' },
+  { code: 'ESCLARECIDO', label: 'Esclarecido' },
+  { code: 'ARCHIVADO', label: 'Archivado' },
+];
 
 export const MapaOperativo: React.FC<Props> = ({
   googleMapsApiKey,
@@ -75,7 +89,9 @@ export const MapaOperativo: React.FC<Props> = ({
   onIrFormularioConBorrador,
   refreshTrigger,
   onDatosActualizados,
+  onAviso,
 }) => {
+  const reduce = useReducedMotion();
   // Filtros del mapa
   const [fechaDesde, setFechaDesde] = useState<string>('');
   const [fechaHasta, setFechaHasta] = useState<string>('');
@@ -93,7 +109,8 @@ export const MapaOperativo: React.FC<Props> = ({
   const [mostrarEtiquetasSat, setMostrarEtiquetasSat] = useState<boolean>(true);
   const [heatmapActivo, setHeatmapActivo] = useState<boolean>(false);
   const [modoClicCarga, setModoClicCarga] = useState<boolean>(true);
-  const [panelAbierto, setPanelAbierto] = useState<boolean>(true);
+  // En escritorio los filtros arrancan abiertos; en tablet y teléfono el mapa queda despejado.
+  const [panelAbierto, setPanelAbierto] = useState<boolean>(() => window.matchMedia('(min-width: 981px)').matches);
 
   const [registros, setRegistros] = useState<ProcedimientoResumen[]>([]);
   const [cargando, setCargando] = useState<boolean>(false);
@@ -115,6 +132,7 @@ export const MapaOperativo: React.FC<Props> = ({
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const heatLayerRef = useRef<LeafletCanvasHeatmap | null>(null);
   const tempPinRef = useRef<L.Marker | null>(null);
+  const pinesAnimadosRef = useRef<ProcedimientoResumen[] | null>(null);
   const modoClicRef = useRef<boolean>(modoClicCarga);
   modoClicRef.current = modoClicCarga;
 
@@ -206,9 +224,11 @@ export const MapaOperativo: React.FC<Props> = ({
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
 
+    // Solo la capa de calles lleva --map-filter (se oscurece en los temas oscuros); la satelital no se invierte.
     const tileCalles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap',
+      className: 'map-tiles-streets',
     });
 
     const tileSat = L.tileLayer(
@@ -314,7 +334,7 @@ export const MapaOperativo: React.FC<Props> = ({
     if (puntoCargaRapida) {
       const icon = L.divIcon({
         className: 'dgdrya-custom-pin',
-        html: `<div style="width:28px;height:28px;border-radius:9999px;background:rgba(37,99,235,0.25);border:2.5px solid #1d4ed8;display:flex;align-items:center;justify-content:center;"><div style="width:8px;height:8px;border-radius:9999px;background:#1d4ed8;"></div></div>`,
+        html: `<div style="width:28px;height:28px;border-radius:9999px;background:var(--accent-soft);border:2.5px solid var(--accent);box-shadow:0 0 0 2px var(--surface);display:flex;align-items:center;justify-content:center;"><div style="width:8px;height:8px;border-radius:9999px;background:var(--accent);"></div></div>`,
         iconSize: [28, 28],
         iconAnchor: [14, 14],
       });
@@ -331,7 +351,11 @@ export const MapaOperativo: React.FC<Props> = ({
 
     markersGroup.clearLayers();
 
-    for (const reg of registrosGeorreferenciados) {
+    // Los pines entran escalonados solo cuando llega una lista nueva, no al seleccionar uno.
+    const animar = !reduce && pinesAnimadosRef.current !== registrosGeorreferenciados;
+    pinesAnimadosRef.current = registrosGeorreferenciados;
+
+    registrosGeorreferenciados.forEach((reg, idx) => {
       const iconHtml = buildMarkerHtml({
         claseRegistro: reg.clase_registro,
         colorPin: reg.color_pin || '#D32F2F',
@@ -342,12 +366,16 @@ export const MapaOperativo: React.FC<Props> = ({
 
       const divIcon = L.divIcon({
         className: 'dgdrya-custom-pin',
-        html: iconHtml,
+        // Leaflet ubica el ícono con transform: la entrada se anima en un envoltorio interno.
+        html: animar ? `<div class="pin-in" style="--i:${idx}">${iconHtml}</div>` : iconHtml,
         iconSize: [36, 44],
         iconAnchor: [18, 41],
       });
 
-      const marker = L.marker([reg.latitud!, reg.longitud!], { icon: divIcon });
+      const marker = L.marker([reg.latitud!, reg.longitud!], {
+        icon: divIcon,
+        title: `${reg.clase_registro === 'PROCEDIMIENTO' ? 'Procedimiento' : 'Hecho denunciado'}: ${reg.tipificacion_nombre || 'sin tipificación'}${reg.localidad_paraje ? `, ${reg.localidad_paraje}` : ''}`,
+      });
       marker.on('click', (ev) => {
         L.DomEvent.stopPropagation(ev);
         setPinSeleccionadoPopup(reg);
@@ -355,7 +383,7 @@ export const MapaOperativo: React.FC<Props> = ({
       });
 
       markersGroup.addLayer(marker);
-    }
+    });
 
     // Actualizar capa de calor
     const heatPts = registrosGeorreferenciados.map((r) => ({
@@ -531,468 +559,383 @@ export const MapaOperativo: React.FC<Props> = ({
     [registrosGeorreferenciados]
   );
 
+  const cambiarEstadoPin = async (registro: ProcedimientoResumen, nuevoEstado: EstadoHecho) => {
+    try {
+      const act = await api.cambiarEstadoProcedimiento(registro.id, nuevoEstado);
+      setPinSeleccionadoPopup(act);
+      onDatosActualizados();
+      onAviso(`Estado actualizado: ${ESTADO_BADGE_STYLES[nuevoEstado].label}`);
+    } catch (err: any) {
+      onAviso(err?.message || 'No se pudo cambiar el estado.', 'error');
+    }
+  };
+
+  const pin = pinSeleccionadoPopup;
+  const transicion = { duration: 0.2, ease: easeOut };
+
   return (
-    <div className="relative flex h-full w-full overflow-hidden bg-slate-200">
-      {/* Panel lateral de filtros y leyenda */}
-      <aside
-        className={`bg-white border-r border-slate-300 flex flex-col shrink-0 transition-all duration-200 z-20 ${
-          panelAbierto ? 'w-80' : 'w-0 overflow-hidden border-r-0'
-        }`}
-      >
-        <div className="p-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-blue-700" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-              Filtros y Capas del Mapa
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={limpiarFiltros}
-            className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-blue-700 font-medium"
-            title="Restablecer filtros"
+    <div className="map-shell">
+      <AnimatePresence initial={false}>
+        {panelAbierto && (
+          <motion.aside
+            key="filtros"
+            id="mapa-filtros"
+            className="map-side"
+            aria-label="Filtros y capas del mapa"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, transform: 'translateX(-12px)' }}
+            animate={reduce ? { opacity: 1 } : { opacity: 1, transform: 'translateX(0px)' }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, transform: 'translateX(-12px)' }}
+            transition={transicion}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Limpiar
-          </button>
-        </div>
-
-        <div className="p-3.5 overflow-y-auto space-y-4 flex-1 text-xs">
-          {/* Resumen rápido visible */}
-          <div className="grid grid-cols-2 gap-2">
-            <div className="bg-blue-50 border border-blue-200 rounded p-2.5">
-              <div className="text-[11px] text-blue-800 font-medium">Procedimientos</div>
-              <div className="text-lg font-bold text-blue-950 tabular-nums">{cantProcedimientosMapa}</div>
-            </div>
-            <div className="bg-red-50 border border-red-200 rounded p-2.5">
-              <div className="text-[11px] text-red-800 font-medium">Hechos Denunciados</div>
-              <div className="text-lg font-bold text-red-950 tabular-nums">{cantHechosMapa}</div>
-            </div>
-          </div>
-
-          {/* Rango de fechas */}
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Rango de Fechas</label>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <span className="block text-[10px] text-slate-500 mb-0.5">Desde</span>
-                <input
-                  type="date"
-                  value={fechaDesde}
-                  onChange={(e) => setFechaDesde(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2 py-1 text-xs focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <span className="block text-[10px] text-slate-500 mb-0.5">Hasta</span>
-                <input
-                  type="date"
-                  value={fechaHasta}
-                  onChange={(e) => setFechaHasta(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2 py-1 text-xs focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Clase de registro */}
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Clase de Registro</label>
-            <select
-              value={claseFiltro}
-              onChange={(e) => setClaseFiltro(e.target.value)}
-              className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white text-xs focus:border-blue-600 focus:outline-none"
-            >
-              <option value="">Todos (Procedimientos y Hechos)</option>
-              <option value="PROCEDIMIENTO">Solo Procedimientos Realizados</option>
-              <option value="HECHO_DENUNCIADO">Solo Hechos Denunciados</option>
-            </select>
-          </div>
-
-          {/* Dependencia */}
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Dependencia Policial</label>
-            <select
-              value={dependenciaId}
-              onChange={(e) => setDependenciaId(e.target.value)}
-              className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white text-xs focus:border-blue-600 focus:outline-none"
-            >
-              <option value="">Todas las Dependencias DGDRyA</option>
-              {catalogos.dependencias.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Tipificación */}
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Tipificación del Hecho</label>
-            <select
-              value={tipificacionId}
-              onChange={(e) => setTipificacionId(e.target.value)}
-              className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white text-xs focus:border-blue-600 focus:outline-none"
-            >
-              <option value="">Todas las Tipificaciones</option>
-              {catalogos.tipificaciones.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Estado del Hecho */}
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1.5">Estado Operativo</label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  { code: 'ACTIVO', label: 'Activo' },
-                  { code: 'EN_INVESTIGACION', label: 'En Investig.' },
-                  { code: 'ESCLARECIDO', label: 'Esclarecido' },
-                  { code: 'ARCHIVADO', label: 'Archivado' },
-                ] as Array<{ code: EstadoHecho; label: string }>
-              ).map((est) => {
-                const checked = estadosSeleccionados.includes(est.code);
-                return (
-                  <label
-                    key={est.code}
-                    className={`flex items-center gap-1.5 px-2 py-1.5 rounded border cursor-pointer select-none transition-colors ${
-                      checked
-                        ? 'bg-slate-800 text-white border-slate-800 font-medium'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleEstadoFiltro(est.code)}
-                      className="sr-only"
-                    />
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        est.code === 'ACTIVO'
-                          ? 'bg-red-500'
-                          : est.code === 'EN_INVESTIGACION'
-                            ? 'bg-amber-400'
-                            : est.code === 'ESCLARECIDO'
-                              ? 'bg-emerald-400'
-                              : 'bg-slate-400'
-                      }`}
-                    />
-                    <span>{est.label}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Leyenda Visual de Marcadores */}
-          <div className="pt-3 border-t border-slate-200">
-            <h3 className="font-bold uppercase tracking-wider text-slate-700 mb-2">
-              Simbología Operativa
-            </h3>
-            <div className="space-y-2 mb-3 bg-slate-50 p-2.5 rounded border border-slate-200">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-700 text-white font-bold text-[10px] border-2 border-white shadow">
-                  P
-                </span>
-                <div>
-                  <div className="font-semibold text-slate-900">Pin Sólido (Insignia P)</div>
-                  <div className="text-[11px] text-slate-500">Procedimiento Policial Realizado</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-white text-red-600 font-black text-[11px] border-2 border-dashed border-red-600 shadow-sm">
-                  !
-                </span>
-                <div>
-                  <div className="font-semibold text-slate-900">Pin Borde Punteado (!)</div>
-                  <div className="text-[11px] text-slate-500">Hecho Denunciado / Alerta Rural</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              {catalogos.tipificaciones
-                .filter((t) => t.activo)
-                .map((t) => {
-                  const count = conteoPorTipificacion.get(t.id) || 0;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() =>
-                        setTipificacionId((prev) => (prev === String(t.id) ? '' : String(t.id)))
-                      }
-                      className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left transition-colors ${
-                        tipificacionId === String(t.id)
-                          ? 'bg-blue-50 ring-1 ring-blue-500'
-                          : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="w-3.5 h-3.5 rounded-full shrink-0 border border-white shadow-sm"
-                          style={{ backgroundColor: t.color_pin }}
-                        />
-                        <span className="truncate text-slate-700">{t.nombre}</span>
-                      </div>
-                      <span className="text-[11px] font-mono font-semibold text-slate-500 tabular-nums">
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* Área principal del Mapa */}
-      <div className="relative flex-1 h-full">
-        {/* Botón colapsar/expandir filtros */}
-        <button
-          type="button"
-          onClick={() => setPanelAbierto((v) => !v)}
-          className="absolute top-3 left-3 z-[500] bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-md rounded-md px-2.5 py-2 flex items-center gap-1.5 text-xs font-semibold"
-          title={panelAbierto ? 'Ocultar panel de filtros' : 'Mostrar filtros'}
-        >
-          {panelAbierto ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-          <span>{panelAbierto ? 'Ocultar Filtros' : 'Filtros'}</span>
-        </button>
-
-        {/* Barra flotante superior derecha: Selector Calles/Satelital + Heatmap + Modo Clic */}
-        <div className="absolute top-3 right-3 z-[500] flex flex-wrap items-center justify-end gap-2 max-w-[calc(100%-150px)]">
-          {/* Modo clic en mapa */}
-          <button
-            type="button"
-            onClick={() => setModoClicCarga((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold shadow-md border transition-colors ${
-              modoClicCarga
-                ? 'bg-blue-700 text-white border-blue-800'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-            title="Al hacer clic en cualquier punto rural del mapa se abre el formulario rápido con latitud y longitud autocompletadas"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>Clic en Mapa: {modoClicCarga ? 'Carga Activa' : 'Solo Navegar'}</span>
-          </button>
-
-          {/* Botón Mapa de Calor */}
-          <button
-            type="button"
-            onClick={() => setHeatmapActivo((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold shadow-md border transition-colors ${
-              heatmapActivo
-                ? 'bg-orange-600 text-white border-orange-700'
-                : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            <Flame className="w-4 h-4" />
-            <span>Mapa de Calor</span>
-          </button>
-
-          {/* Selector estilo Google Maps: Mapa / Satélite */}
-          <div className="inline-flex rounded-md shadow-md border border-slate-300 overflow-hidden bg-white">
-            <button
-              type="button"
-              onClick={() => setVistaMapa('CALLES')}
-              className={`px-3 py-2 text-xs font-semibold flex items-center gap-1.5 ${
-                vistaMapa === 'CALLES'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              Mapa / Calles
-            </button>
-            <button
-              type="button"
-              onClick={() => setVistaMapa('SATELITAL')}
-              className={`px-3 py-2 text-xs font-semibold border-l border-slate-300 ${
-                vistaMapa === 'SATELITAL'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              Satelital
-            </button>
-          </div>
-
-          {vistaMapa === 'SATELITAL' && (
-            <label className="bg-slate-900/85 text-white text-xs px-2.5 py-2 rounded-md shadow-md flex items-center gap-1.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={mostrarEtiquetasSat}
-                onChange={(e) => setMostrarEtiquetasSat(e.target.checked)}
-                className="rounded border-slate-500 text-blue-500 focus:ring-0"
-              />
-              Rutas y Parajes
-            </label>
-          )}
-
-          <button
-            type="button"
-            onClick={centrarTucuman}
-            className="bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-md rounded-md px-2.5 py-2 text-xs font-semibold inline-flex items-center gap-1"
-            title="Centrar vista en la Provincia de Tucumán"
-          >
-            <Crosshair className="w-4 h-4 text-blue-700" />
-            Tucumán
-          </button>
-        </div>
-
-        {/* Aviso sutil de ayuda operativa en parte superior central */}
-        {modoClicCarga && !pinSeleccionadoPopup && (
-          <div className="pointer-events-none absolute top-14 sm:top-3 left-1/2 -translate-x-1/2 z-[450] hidden xl:flex items-center gap-2 bg-slate-900/85 text-slate-100 text-xs px-3.5 py-1.5 rounded-full shadow">
-            <span>Haga clic en cualquier punto rural del mapa para registrar un Hecho o Procedimiento</span>
-          </div>
-        )}
-
-        {/* Tarjeta flotante de detalle rápido al seleccionar un Pin */}
-        {pinSeleccionadoPopup && (
-          <div className="absolute bottom-8 left-4 z-[600] w-80 sm:w-96 bg-white rounded-lg shadow-2xl border border-slate-300 overflow-hidden">
-            <div
-              className="px-4 py-2.5 text-white flex items-center justify-between"
-              style={{
-                backgroundColor:
-                  pinSeleccionadoPopup.clase_registro === 'PROCEDIMIENTO' ? '#0f172a' : '#7f1d1d',
-              }}
-            >
-              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider">
-                {pinSeleccionadoPopup.clase_registro === 'PROCEDIMIENTO' ? (
-                  <>
-                    <ShieldCheck className="w-4 h-4 text-blue-400" />
-                    Procedimiento Realizado
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="w-4 h-4 text-red-300" />
-                    Hecho Denunciado
-                  </>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setPinSeleccionadoPopup(null)}
-                className="text-xs text-slate-300 hover:text-white font-bold px-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-3.5 space-y-2 text-xs">
-              <div className="flex items-start justify-between gap-2">
-                <h4 className="font-bold text-sm text-slate-900 leading-snug">
-                  {pinSeleccionadoPopup.tipificacion_nombre || 'Sin tipificación'}
-                </h4>
-                <span
-                  className={`shrink-0 px-2 py-0.5 rounded border font-semibold text-[11px] ${
-                    ESTADO_BADGE_STYLES[pinSeleccionadoPopup.estado_hecho].classes
-                  }`}
-                >
-                  {ESTADO_BADGE_STYLES[pinSeleccionadoPopup.estado_hecho].label}
-                </span>
-              </div>
-
-              <div className="text-slate-600 space-y-0.5">
-                <div>
-                  <span className="font-semibold text-slate-800">Fecha:</span>{' '}
-                  {formatFechaHoraAR(pinSeleccionadoPopup.fecha_hora)}
-                </div>
-                {pinSeleccionadoPopup.nro_expediente_acta && (
-                  <div>
-                    <span className="font-semibold text-slate-800">Expte/Acta:</span>{' '}
-                    <span className="font-mono">{pinSeleccionadoPopup.nro_expediente_acta}</span>
-                  </div>
-                )}
-                <div>
-                  <span className="font-semibold text-slate-800">Dependencia:</span>{' '}
-                  {pinSeleccionadoPopup.dependencia_nombre || '—'}
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-800">Lugar:</span>{' '}
-                  {pinSeleccionadoPopup.localidad_paraje || '—'}
-                </div>
-                <div className="font-mono text-[11px] text-slate-500">
-                  Coords: {pinSeleccionadoPopup.latitud}, {pinSeleccionadoPopup.longitud}
-                </div>
-              </div>
-
-              {pinSeleccionadoPopup.observaciones && (
-                <p className="text-slate-700 bg-slate-50 p-2 rounded border border-slate-200 line-clamp-2">
-                  {pinSeleccionadoPopup.observaciones}
-                </p>
-              )}
-
-              {/* Indicadores de anexos */}
-              {pinSeleccionadoPopup.clase_registro === 'PROCEDIMIENTO' && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">
-                    Secuestros: {pinSeleccionadoPopup.total_secuestros || 0}
-                  </span>
-                  <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">
-                    Personas: {pinSeleccionadoPopup.total_personas || 0}
-                  </span>
-                  <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">
-                    Vehículos: {pinSeleccionadoPopup.total_vehiculos || 0}
-                  </span>
-                  <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">
-                    Animales: {pinSeleccionadoPopup.total_animales || 0}
-                  </span>
-                </div>
-              )}
-
-              <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
-                <select
-                  value={pinSeleccionadoPopup.estado_hecho}
-                  onChange={async (e) => {
-                    const nuevoEstado = e.target.value as EstadoHecho;
-                    const act = await api.cambiarEstadoProcedimiento(pinSeleccionadoPopup.id, nuevoEstado);
-                    setPinSeleccionadoPopup(act);
-                    onDatosActualizados();
-                  }}
-                  className="border border-slate-300 rounded px-2 py-1 text-xs bg-white"
-                >
-                  <option value="ACTIVO">Estado: Activo</option>
-                  <option value="EN_INVESTIGACION">Estado: En Investigación</option>
-                  <option value="ESCLARECIDO">Estado: Esclarecido</option>
-                  <option value="ARCHIVADO">Estado: Archivado</option>
-                </select>
-
+            <div className="map-side-head">
+              <h2>
+                <Filter size={18} aria-hidden="true" />
+                Filtros y capas
+              </h2>
+              <div className="map-side-actions">
+                <button type="button" className="btn ghost sm" onClick={limpiarFiltros}>
+                  <RotateCcw size={16} aria-hidden="true" />
+                  Limpiar
+                </button>
                 <button
                   type="button"
-                  onClick={() => onAbrirDetalle(pinSeleccionadoPopup.id)}
-                  className="inline-flex items-center gap-1.5 bg-blue-700 hover:bg-blue-800 text-white font-semibold px-3 py-1.5 rounded"
+                  className="btn ghost icon sm"
+                  onClick={() => setPanelAbierto(false)}
+                  aria-label="Cerrar filtros"
                 >
-                  <Eye className="w-3.5 h-3.5" />
-                  Ver Ficha Completa
+                  <X size={18} aria-hidden="true" />
                 </button>
               </div>
             </div>
-          </div>
+
+            <div className="map-side-body">
+              <div className="kpi-band" style={{ '--kpi-cols': 2 } as React.CSSProperties}>
+                <div className="kpi">
+                  <span className="kpi-label">
+                    <ShieldCheck size={16} aria-hidden="true" />
+                    Procedimientos
+                  </span>
+                  <span className="kpi-value">
+                    <CountUp value={cantProcedimientosMapa} />
+                  </span>
+                </div>
+                <div className="kpi">
+                  <span className="kpi-label">
+                    <AlertTriangle size={16} aria-hidden="true" />
+                    Hechos denunciados
+                  </span>
+                  <span className="kpi-value">
+                    <CountUp value={cantHechosMapa} />
+                  </span>
+                </div>
+              </div>
+
+              <div className="form-grid">
+                <label className="field">
+                  <span className="field-label">Desde</span>
+                  <input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} />
+                </label>
+                <label className="field">
+                  <span className="field-label">Hasta</span>
+                  <input type="date" value={fechaHasta} onChange={(e) => setFechaHasta(e.target.value)} />
+                </label>
+                <label className="field span-all">
+                  <span className="field-label">Clase de registro</span>
+                  <select value={claseFiltro} onChange={(e) => setClaseFiltro(e.target.value)}>
+                    <option value="">Procedimientos y hechos</option>
+                    <option value="PROCEDIMIENTO">Solo procedimientos</option>
+                    <option value="HECHO_DENUNCIADO">Solo hechos denunciados</option>
+                  </select>
+                </label>
+                <label className="field span-all">
+                  <span className="field-label">Dependencia</span>
+                  <select value={dependenciaId} onChange={(e) => setDependenciaId(e.target.value)}>
+                    <option value="">Todas las dependencias</option>
+                    {catalogos.dependencias.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field span-all">
+                  <span className="field-label">Tipificación</span>
+                  <select value={tipificacionId} onChange={(e) => setTipificacionId(e.target.value)}>
+                    <option value="">Todas las tipificaciones</option>
+                    {catalogos.tipificaciones.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <fieldset className="map-fieldset">
+                <legend className="section-label">Estado</legend>
+                <div className="chip-grid">
+                  {ESTADOS_FILTRO.map((est) => (
+                    <label key={est.code} className="filter-chip">
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={estadosSeleccionados.includes(est.code)}
+                        onChange={() => toggleEstadoFiltro(est.code)}
+                      />
+                      <span className="check-box" aria-hidden="true">
+                        <Check size={12} strokeWidth={3} />
+                      </span>
+                      {est.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className="map-fieldset">
+                <h3 className="section-label">Simbología</h3>
+                <div className="legend-kinds">
+                  <div>
+                    <span className="mark p" aria-hidden="true">
+                      P
+                    </span>
+                    <div>
+                      Pin lleno con P
+                      <small>Procedimiento realizado</small>
+                    </div>
+                  </div>
+                  <div>
+                    <span className="mark h" aria-hidden="true">
+                      !
+                    </span>
+                    <div>
+                      Pin de borde punteado con !
+                      <small>Hecho denunciado. Late si está activo</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="map-fieldset">
+                <h3 className="section-label">Tipificaciones en el mapa</h3>
+                <div className="legend-list">
+                  {catalogos.tipificaciones
+                    .filter((t) => t.activo)
+                    .map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className="legend-item"
+                        aria-pressed={tipificacionId === String(t.id)}
+                        onClick={() => setTipificacionId((prev) => (prev === String(t.id) ? '' : String(t.id)))}
+                      >
+                        <span className="dot" style={{ background: t.color_pin }} aria-hidden="true" />
+                        <span className="name">{t.nombre}</span>
+                        <b>{conteoPorTipificacion.get(t.id) || 0}</b>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            </div>
+          </motion.aside>
         )}
+      </AnimatePresence>
 
-        {/* HUD inferior con coordenadas del cursor */}
-        <div className="pointer-events-none absolute bottom-2 right-14 z-[450] bg-slate-900/85 text-slate-100 text-[11px] font-mono px-2.5 py-1 rounded shadow tabular-nums">
-          {cargando
-            ? 'Actualizando mapa...'
-            : cursorCoords
-              ? `Lat ${cursorCoords.lat} | Lng ${cursorCoords.lng} (${registrosGeorreferenciados.length} pines)`
-              : `Tucumán • ${registrosGeorreferenciados.length} pines visibles`}
-        </div>
-
-        {/* Lienzo del Mapa */}
+      <div className={`map-canvas${cargando ? ' is-loading-pins' : ''}`} aria-busy={cargando}>
         <div
           ref={mapContainerRef}
-          className={`w-full h-full ${modoClicCarga ? 'cursor-crosshair' : 'cursor-grab'}`}
+          className="leaflet-map"
+          style={{ cursor: modoClicCarga ? 'crosshair' : undefined }}
         />
+
+        <div className="map-float top-left">
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => setPanelAbierto((v) => !v)}
+            aria-expanded={panelAbierto}
+            aria-controls="mapa-filtros"
+          >
+            {panelAbierto ? <PanelLeftClose size={16} aria-hidden="true" /> : <PanelLeftOpen size={16} aria-hidden="true" />}
+            <span className="float-text">{panelAbierto ? 'Ocultar filtros' : 'Filtros'}</span>
+          </button>
+        </div>
+
+        <div className="map-float top-right">
+          <button
+            type="button"
+            className="btn sm"
+            aria-pressed={modoClicCarga}
+            onClick={() => setModoClicCarga((v) => !v)}
+            title="Con la carga por clic activa, un clic en el mapa abre la carga rápida con las coordenadas de ese punto"
+          >
+            <MousePointerClick size={16} aria-hidden="true" />
+            <span className="float-text">Carga por clic</span>
+          </button>
+          <button
+            type="button"
+            className="btn sm"
+            aria-pressed={heatmapActivo}
+            onClick={() => setHeatmapActivo((v) => !v)}
+            title="Mapa de calor"
+          >
+            <Flame size={16} aria-hidden="true" />
+            <span className="float-text">Mapa de calor</span>
+          </button>
+          <div className="segmented" role="group" aria-label="Vista del mapa">
+            <button type="button" aria-pressed={vistaMapa === 'CALLES'} onClick={() => setVistaMapa('CALLES')} title="Calles">
+              <Layers size={16} aria-hidden="true" />
+              <span className="float-text">Calles</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={vistaMapa === 'SATELITAL'}
+              onClick={() => setVistaMapa('SATELITAL')}
+              title="Satelital"
+            >
+              <Satellite size={16} aria-hidden="true" />
+              <span className="float-text">Satelital</span>
+            </button>
+          </div>
+          {vistaMapa === 'SATELITAL' && (
+            <button
+              type="button"
+              className="btn sm"
+              aria-pressed={mostrarEtiquetasSat}
+              onClick={() => setMostrarEtiquetasSat((v) => !v)}
+              title="Rutas y parajes"
+            >
+              <Route size={16} aria-hidden="true" />
+              <span className="float-text">Rutas y parajes</span>
+            </button>
+          )}
+          <button type="button" className="btn sm" onClick={centrarTucuman} title="Centrar en Tucumán">
+            <Crosshair size={16} aria-hidden="true" />
+            <span className="float-text">Tucumán</span>
+          </button>
+        </div>
+
+        <AnimatePresence>
+          {modoClicCarga && !pin && (
+            <motion.div
+              key="hint"
+              className="map-hint"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={transicion}
+            >
+              <MousePointerClick size={16} aria-hidden="true" />
+              Hacé clic en un punto del mapa para cargar un hecho o procedimiento
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {pin && (
+            <motion.section
+              key={pin.id}
+              className="pin-card"
+              aria-label="Registro seleccionado"
+              initial={reduce ? { opacity: 0 } : { opacity: 0, transform: 'translateY(8px) scale(0.97)' }}
+              animate={reduce ? { opacity: 1 } : { opacity: 1, transform: 'translateY(0px) scale(1)' }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, transform: 'translateY(4px) scale(0.98)' }}
+              transition={transicion}
+            >
+              <div className="pin-card-head">
+                <span className={`kind${pin.clase_registro === 'PROCEDIMIENTO' ? '' : ' hecho'}`}>
+                  {pin.clase_registro === 'PROCEDIMIENTO' ? (
+                    <>
+                      <ShieldCheck size={18} aria-hidden="true" />
+                      Procedimiento
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle size={18} aria-hidden="true" />
+                      Hecho denunciado
+                    </>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="btn ghost icon sm"
+                  onClick={() => setPinSeleccionadoPopup(null)}
+                  aria-label="Cerrar registro"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="pin-card-body">
+                <div className="pin-card-title">
+                  <h3>{pin.tipificacion_nombre || 'Sin tipificación'}</h3>
+                  <span className={ESTADO_BADGE_STYLES[pin.estado_hecho].classes}>
+                    {ESTADO_BADGE_STYLES[pin.estado_hecho].label}
+                  </span>
+                </div>
+
+                <dl>
+                  <dt>Fecha</dt>
+                  <dd>{formatFechaHoraAR(pin.fecha_hora)}</dd>
+                  {pin.nro_expediente_acta && (
+                    <>
+                      <dt>Expte./acta</dt>
+                      <dd>{pin.nro_expediente_acta}</dd>
+                    </>
+                  )}
+                  <dt>Dependencia</dt>
+                  <dd>{pin.dependencia_nombre || '—'}</dd>
+                  <dt>Lugar</dt>
+                  <dd>{pin.localidad_paraje || '—'}</dd>
+                  <dt>Coordenadas</dt>
+                  <dd>
+                    {pin.latitud}, {pin.longitud}
+                  </dd>
+                </dl>
+
+                {pin.observaciones && <p className="pin-card-note">{pin.observaciones}</p>}
+
+                {pin.clase_registro === 'PROCEDIMIENTO' && (
+                  <div className="tag-row">
+                    <span className="tag">Secuestros {pin.total_secuestros || 0}</span>
+                    <span className="tag">Personas {pin.total_personas || 0}</span>
+                    <span className="tag">Vehículos {pin.total_vehiculos || 0}</span>
+                    <span className="tag">Animales {pin.total_animales || 0}</span>
+                  </div>
+                )}
+
+                <div className="pin-card-foot">
+                  <select
+                    aria-label="Estado del registro"
+                    value={pin.estado_hecho}
+                    onChange={(e) => cambiarEstadoPin(pin, e.target.value as EstadoHecho)}
+                  >
+                    {ESTADOS_FILTRO.map((est) => (
+                      <option key={est.code} value={est.code}>
+                        {est.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" className="btn primary sm" onClick={() => onAbrirDetalle(pin.id)}>
+                    <Eye size={16} aria-hidden="true" />
+                    Ver ficha
+                  </button>
+                </div>
+              </div>
+            </motion.section>
+          )}
+        </AnimatePresence>
+
+        {!pin && (
+          <div className="map-hud">
+            {cargando
+              ? 'Actualizando mapa…'
+              : cursorCoords
+                ? `${cursorCoords.lat}, ${cursorCoords.lng} · ${registrosGeorreferenciados.length} pines`
+                : `Tucumán · ${registrosGeorreferenciados.length} pines en el mapa`}
+          </div>
+        )}
       </div>
 
-      {/* Modal de Carga Rápida al hacer clic en un punto del mapa */}
       {puntoCargaRapida && (
         <ModalCargaRapidaMapa
           latitud={puntoCargaRapida.lat}
@@ -1003,6 +946,7 @@ export const MapaOperativo: React.FC<Props> = ({
             setPuntoCargaRapida(null);
             onDatosActualizados();
             setPinSeleccionadoPopup(creado);
+            onAviso('Registro cargado en el mapa');
           }}
           onIrFormularioCompleto={(borrador) => {
             setPuntoCargaRapida(null);

@@ -1,0 +1,4 @@
+Public Sans (variable, subconjuntos latin y latin-ext)
+Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans)
+Licencia: SIL Open Font License 1.1 (https://openfontlicense.org)
+Se puede usar, autoalojar y redistribuir libremente, también en sistemas internos.

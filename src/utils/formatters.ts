@@ -15,6 +15,22 @@ export const ICONOS_DISPONIBLES: Array<{ codigo: string; etiqueta: string }> = [
   { codigo: 'alert', etiqueta: 'Alerta General' },
 ];
 
+// Colores de pin sugeridos: son dato del mapa, no del tema.
+export const COLORES_PIN_SUGERIDOS = [
+  '#D32F2F',
+  '#C62828',
+  '#EF6C00',
+  '#0277BD',
+  '#2E7D32',
+  '#6D4C41',
+  '#6A1B9A',
+  '#AD1457',
+  '#1565C0',
+  '#455A64',
+  '#00838F',
+  '#0F172A',
+];
+
 export function getSvgPathForIcon(icono: string, strokeColor = '#ffffff'): string {
   switch (icono) {
     case 'cow':
@@ -124,21 +140,11 @@ export function toInputDatetimeLocal(dbDate: string | null | undefined): string 
   return dbDate.trim().replace(' ', 'T').slice(0, 16);
 }
 
-export const ESTADO_BADGE_STYLES: Record<EstadoHecho, { label: string; classes: string }> = {
-  ACTIVO: {
-    label: 'Activo',
-    classes: 'bg-red-50 text-red-700 border-red-200',
-  },
-  EN_INVESTIGACION: {
-    label: 'En Investigación',
-    classes: 'bg-amber-50 text-amber-800 border-amber-200',
-  },
-  ESCLARECIDO: {
-    label: 'Esclarecido',
-    classes: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  },
-  ARCHIVADO: {
-    label: 'Archivado',
-    classes: 'bg-slate-100 text-slate-600 border-slate-300',
-  },
+// Píldora de estado de consola.css: el estado se lee por el texto y el color lo refuerza.
+// `tono` es el token del color (--warn, --info, --ok o --text-3) para puntos y filtros.
+export const ESTADO_BADGE_STYLES: Record<EstadoHecho, { label: string; classes: string; tono: string }> = {
+  ACTIVO: { label: 'Activo', classes: 'status warn', tono: 'var(--warn)' },
+  EN_INVESTIGACION: { label: 'En investigación', classes: 'status info', tono: 'var(--info)' },
+  ESCLARECIDO: { label: 'Esclarecido', classes: 'status ok', tono: 'var(--ok)' },
+  ARCHIVADO: { label: 'Archivado', classes: 'status muted', tono: 'var(--text-3)' },
 };

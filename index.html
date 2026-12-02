@@ -1,11 +1,25 @@
 <!doctype html>
-<html lang="es-AR">
+<html lang="es-AR" data-theme="escudo">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DGDRyA | Sistema de Registro Operativo, Mapa Delictivo y Estadísticas</title>
+    <meta name="theme-color" content="#066828" />
+    <link rel="preload" href="/fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      // Aplica el tema guardado antes del primer pintado para evitar el destello del tema equivocado (misma lógica que src/theme/theme.ts).
+      (function () {
+        var colors = { escudo: '#066828', 'azul-noche': '#07111f', 'azul-dia': '#f2f5fa' };
+        var theme = 'escudo';
+        try { var saved = localStorage.getItem('dgdrya-tema'); if (colors[saved]) theme = saved; } catch (_) {}
+        document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="theme-color"]').content = colors[theme];
+      })();
+    </script>
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>DGDRyA · Policía de Tucumán</title>
   </head>
-  <body class="bg-slate-100 text-slate-900 antialiased selection:bg-blue-700 selection:text-white">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
