@@ -2,6 +2,7 @@ import {
   CatalogosPayload,
   DelitoCatalogo,
   ElementoSustraidoCatalogo,
+  EstadisticaDelictualResponse,
   EstadoHecho,
   MatrizMensualResponse,
   ModusOperandiCatalogo,
@@ -235,5 +236,25 @@ export const api = {
     if (params.dependencia_id) qs.set('dependencia_id', String(params.dependencia_id));
     if (params.incluir_sin_movimiento) qs.set('incluir_sin_movimiento', 'true');
     return requestJson<MatrizMensualResponse>(`/api/estadisticas/matriz?${qs.toString()}`);
+  },
+
+  obtenerEstadisticaDelictual: (params?: {
+    fecha_desde?: string;
+    fecha_hasta?: string;
+    comp_desde?: string;
+    comp_hasta?: string;
+    dependencia_id?: number | string;
+    delito_id?: number | string;
+    clase_registro?: string;
+    jurisdiccion_ids?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== '') qs.set(k, String(v));
+      });
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return requestJson<EstadisticaDelictualResponse>(`/api/estadisticas/delictual${suffix}`);
   },
 };

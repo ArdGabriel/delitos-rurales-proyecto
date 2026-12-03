@@ -2026,8 +2026,17 @@ export const MapaOperativo: React.FC<Props> = ({
       {/* PANEL EJECUTIVO DE ANÁLISIS ESTADÍSTICO, GRÁFICOS DE BARRA E INFORME PDF */}
       {mostrarAnalisisModal && (
         <PanelAnalisisEstadistico
-          registros={registros}
-          descripcionFiltro={descripcionAlcance}
+          catalogos={catalogos}
+          refreshTrigger={refreshTrigger}
+          filtrosIniciales={{
+            fechaDesde: filtrosActivos.fechaDesde || undefined,
+            fechaHasta: filtrosActivos.fechaHasta || undefined,
+            dependenciaId: filtrosActivos.dependenciaId || undefined,
+            jurisdiccionIds: jurisdiccionIdsActivos || undefined,
+            delitoId: filtrosActivos.delitoId || undefined,
+            claseRegistro: filtrosActivos.claseRegistro || undefined,
+            etiquetaZona: descripcionAlcance,
+          }}
           onClose={() => setMostrarAnalisisModal(false)}
         />
       )}

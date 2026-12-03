@@ -2206,7 +2206,9 @@
 /* Gráficos de barra modernos en PanelAnalisisEstadistico */
 .an-bar-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
+  min-width: 0;
 }
 
 .an-bar-top {
@@ -2215,6 +2217,7 @@
   justify-content: space-between;
   gap: 10px;
   font-size: 0.82rem;
+  min-width: 0;
 }
 
 .an-bar-name {
@@ -2223,6 +2226,12 @@
   gap: 8px;
   font-weight: 600;
   color: var(--text);
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.an-bar-name > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2233,6 +2242,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .an-bar-stat strong {

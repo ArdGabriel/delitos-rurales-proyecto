@@ -672,3 +672,500 @@ estadisticasRouter.get('/matriz', (req, res) => {
     res.status(500).json({ error: err.message || 'Error al calcular la matriz estadística mensual.' });
   }
 });
+
+
+// ============================================================================
+// ESTADÍSTICA DELICTUAL INTEGRAL Y COMPARATIVA (ALIMENTADA POR EL MAPA / WIZARD)
+// Dimensiones: Franja Horaria, Lugar del Hecho, Delito y Modus Operandi,
+// Arma Utilizada, Vehículo Utilizado, Elementos Sustraídos y Datos del Mencionado.
+// Soporta comparación directa entre Período A y Período B (Semanas, Meses, Años).
+// ============================================================================
+
+interface ItemConteo {
+  etiqueta: string;
+  cantidad: number;
+  porcentaje: number;
+  color?: string;
+}
+
+function parseArrayJsonSafe(val: unknown): string[] {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map(String).filter(Boolean);
+  try {
+    const parsed = JSON.parse(String(val));
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function ordenarConteo(mapa: Map<string, { count: number; color?: string }>, baseTotal: number): ItemConteo[] {
+  const denom = Math.max(1, baseTotal);
+  return Array.from(mapa.entries())
+    .map(([etiqueta, info]) => ({
+      etiqueta,
+      cantidad: info.count,
+      porcentaje: Math.round((info.count / denom) * 1000) / 10,
+      ...(info.color ? { color: info.color } : {}),
+    }))
+    .sort((a, b) => b.cantidad - a.cantidad || a.etiqueta.localeCompare(b.etiqueta, 'es'));
+}
+
+const ETIQUETA_SITUACION: Record<string, string> = {
+  DEMORADO: 'Demorado / Aprehendido',
+  PROCESAL: 'Procesal (Causa judicial)',
+  CONTRAVENCIONAL: 'Contravencional / Infracción',
+  CAPTURA: 'Pedido de captura / Detención',
+  APREHENDIDO: 'Demorado / Aprehendido',
+  DETENIDO: 'Detenido judicial',
+  IDENTIFICADO: 'Identificado en control',
+  NO_CONSTA: 'No consta situación',
+};
+
+const ETIQUETA_SEXO: Record<string, string> = {
+  MASCULINO: 'Masculino',
+  FEMENINO: 'Femenino',
+  OTRO: 'Otro',
+  NO_CONSTA: 'No consta',
+};
+
+function calcularEstadisticaPeriodo(
+  db: ReturnType<typeof getDb>,
+  baseConds: string[],
+  baseParams: Array<string | number>,
+  fechaDesde?: string,
+  fechaHasta?: string
+) {
+  const conds = [...baseConds];
+  const params = [...baseParams];
+
+  if (fechaDesde) {
+    conds.push('substr(p.fecha_hora, 1, 10) >= ?');
+    params.push(fechaDesde.slice(0, 10));
+  }
+  if (fechaHasta) {
+    conds.push('substr(p.fecha_hora, 1, 10) <= ?');
+    params.push(fechaHasta.slice(0, 10));
+  }
+
+  const whereSql = conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : '';
+
+  const rows = db
+    .prepare(
+      `
+      SELECT
+        p.id,
+        p.clase_registro,
+        p.fecha_hora,
+        p.nro_expediente_acta,
+        p.estado_hecho,
+        p.resuelto,
+        p.franja_horaria,
+        p.armas_utilizadas,
+        p.vehiculos_utilizados,
+        p.localidad_paraje,
+        p.direccion_hecho,
+        d.nombre AS dependencia_nombre,
+        j.nombre AS jurisdiccion_nombre,
+        lh.nombre AS lugar_hecho_nombre,
+        dl.nombre AS detalle_lugar_nombre,
+        del.nombre AS delito_nombre,
+        t.nombre AS tipificacion_nombre,
+        t.color_pin,
+        mo.nombre AS modus_operandi_nombre
+      FROM procedimientos p
+      LEFT JOIN cat_dependencias d ON d.id = p.dependencia_id
+      LEFT JOIN cat_jurisdicciones j ON j.id = p.jurisdiccion_id
+      LEFT JOIN cat_lugares_hecho lh ON lh.id = p.lugar_hecho_id
+      LEFT JOIN cat_detalles_lugar dl ON dl.id = p.detalle_lugar_id
+      LEFT JOIN cat_delitos del ON del.id = p.delito_id
+      LEFT JOIN cat_tipificaciones_mapa t ON t.id = p.tipificacion_id
+      LEFT JOIN cat_modus_operandi mo ON mo.id = p.modus_operandi_id
+      ${whereSql}
+      ORDER BY p.fecha_hora DESC, p.id DESC
+    `
+    )
+    .all(...params) as Array<Record<string, any>>;
+
+  const total = rows.length;
+  let procedimientos = 0;
+  let hechos = 0;
+  let esclarecidos = 0;
+  let enInvestigacion = 0;
+  let activos = 0;
+  let archivados = 0;
+
+  const franjaCounts: Record<string, number> = {
+    MADRUGADA: 0,
+    MANANA: 0,
+    TARDE: 0,
+    NOCHE: 0,
+    SIN_DATO: 0,
+  };
+
+  const lugarMap = new Map<string, { count: number }>();
+  const detalleLugarMap = new Map<string, { count: number }>();
+  const delitoGroupMap = new Map<
+    string,
+    { count: number; color: string; modusMap: Map<string, number> }
+  >();
+  const delitoModusFlatMap = new Map<string, { count: number; color?: string }>();
+  const armaMap = new Map<string, { count: number }>();
+  const vehiculoMap = new Map<string, { count: number }>();
+  const dependenciaMap = new Map<string, { count: number }>();
+  const jurisdiccionMap = new Map<string, { count: number }>();
+  const evolucionMap = new Map<string, { label: string; proc: number; hecho: number; total: number }>();
+
+  const procIds: number[] = [];
+  const procIndex = new Map<
+    number,
+    { fecha_hora: string; nro_expediente_acta: string | null; delito: string; jurisdiccion: string }
+  >();
+
+  for (const r of rows) {
+    const id = Number(r.id);
+    procIds.push(id);
+
+    const delitoLabel = String(r.delito_nombre || r.tipificacion_nombre || 'Sin tipificar');
+    const modusLabel = String(r.modus_operandi_nombre || 'Sin modus especificado');
+    const colorPin = String(r.color_pin || '#15803D');
+
+    procIndex.set(id, {
+      fecha_hora: String(r.fecha_hora || ''),
+      nro_expediente_acta: r.nro_expediente_acta ? String(r.nro_expediente_acta) : null,
+      delito: delitoLabel,
+      jurisdiccion: String(r.jurisdiccion_nombre || r.dependencia_nombre || '—'),
+    });
+
+    if (r.clase_registro === 'PROCEDIMIENTO') procedimientos++;
+    else hechos++;
+
+    if (r.estado_hecho === 'ESCLARECIDO' || Boolean(r.resuelto)) esclarecidos++;
+    else if (r.estado_hecho === 'EN_INVESTIGACION') enInvestigacion++;
+    else if (r.estado_hecho === 'ARCHIVADO') archivados++;
+    else activos++;
+
+    // 1. Franja Horaria (con inferencia automática desde la hora si falta)
+    const fh = String(r.franja_horaria || '');
+    if (fh && fh in franjaCounts) {
+      franjaCounts[fh] += 1;
+    } else {
+      const timePart = String(r.fecha_hora || '').split(/[T ]/)[1] || '';
+      const hh = Number(timePart.slice(0, 2));
+      if (timePart.length >= 2 && Number.isFinite(hh)) {
+        if (hh < 6) franjaCounts.MADRUGADA += 1;
+        else if (hh < 12) franjaCounts.MANANA += 1;
+        else if (hh < 19) franjaCounts.TARDE += 1;
+        else franjaCounts.NOCHE += 1;
+      } else {
+        franjaCounts.SIN_DATO += 1;
+      }
+    }
+
+    // 2. Lugar del hecho y Detalle
+    const lug = String(r.lugar_hecho_nombre || 'Ámbito rural / Sin especificar');
+    lugarMap.set(lug, { count: (lugarMap.get(lug)?.count || 0) + 1 });
+    if (r.detalle_lugar_nombre) {
+      const det = `${lug} · ${r.detalle_lugar_nombre}`;
+      detalleLugarMap.set(det, { count: (detalleLugarMap.get(det)?.count || 0) + 1 });
+    }
+
+    // 3. Delito y Modus Operandi
+    const dPrev = delitoGroupMap.get(delitoLabel) || {
+      count: 0,
+      color: colorPin,
+      modusMap: new Map<string, number>(),
+    };
+    dPrev.count += 1;
+    dPrev.modusMap.set(modusLabel, (dPrev.modusMap.get(modusLabel) || 0) + 1);
+    delitoGroupMap.set(delitoLabel, dPrev);
+
+    const dmKey = `${delitoLabel} — ${modusLabel}`;
+    delitoModusFlatMap.set(dmKey, {
+      count: (delitoModusFlatMap.get(dmKey)?.count || 0) + 1,
+      color: colorPin,
+    });
+
+    // 4. Arma utilizada
+    const armas = parseArrayJsonSafe(r.armas_utilizadas);
+    if (armas.length === 0) {
+      armaMap.set('Ninguna / No consta', { count: (armaMap.get('Ninguna / No consta')?.count || 0) + 1 });
+    } else {
+      for (const a of armas) {
+        armaMap.set(a, { count: (armaMap.get(a)?.count || 0) + 1 });
+      }
+    }
+
+    // 5. Vehículo utilizado
+    const vehs = parseArrayJsonSafe(r.vehiculos_utilizados);
+    if (vehs.length === 0) {
+      vehiculoMap.set('No consta', { count: (vehiculoMap.get('No consta')?.count || 0) + 1 });
+    } else {
+      for (const v of vehs) {
+        vehiculoMap.set(v, { count: (vehiculoMap.get(v)?.count || 0) + 1 });
+      }
+    }
+
+    // Dependencia y Jurisdicción
+    const depNombre = String(r.dependencia_nombre || 'Sin dependencia');
+    dependenciaMap.set(depNombre, { count: (dependenciaMap.get(depNombre)?.count || 0) + 1 });
+    if (r.jurisdiccion_nombre) {
+      const jn = String(r.jurisdiccion_nombre);
+      jurisdiccionMap.set(jn, { count: (jurisdiccionMap.get(jn)?.count || 0) + 1 });
+    }
+
+    // Evolución mensual
+    const ym = String(r.fecha_hora || '').slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(ym)) {
+      const [yy, mm] = ym.split('-').map(Number);
+      const lbl = `${MESES_CORTOS[(mm - 1) % 12]} ${String(yy).slice(-2)}`;
+      const ev = evolucionMap.get(ym) || { label: lbl, proc: 0, hecho: 0, total: 0 };
+      if (r.clase_registro === 'PROCEDIMIENTO') ev.proc += 1;
+      else ev.hecho += 1;
+      ev.total += 1;
+      evolucionMap.set(ym, ev);
+    }
+  }
+
+  // 6. Elementos sustraídos y 7. Datos del mencionado (Causantes + Personas involucradas)
+  const sustraidosMap = new Map<string, { count: number }>();
+  const situacionMencMap = new Map<string, { count: number }>();
+  const sexoMencMap = new Map<string, { count: number }>();
+  const edadMencMap = new Map<string, { count: number }>();
+  const listadoMencionados: Array<{
+    id: string;
+    procedimiento_id: number;
+    nro_expediente_acta: string | null;
+    fecha_hora: string;
+    delito: string;
+    jurisdiccion: string;
+    apellido_nombre: string;
+    alias: string;
+    dni: string;
+    edad: number | null;
+    sexo: string;
+    situacion_procesal: string;
+    direccion: string;
+    descripcion: string;
+  }> = [];
+
+  if (procIds.length > 0) {
+    // Consultar en lotes seguros de 400 IDs para SQLite
+    for (let offset = 0; offset < procIds.length; offset += 400) {
+      const chunk = procIds.slice(offset, offset + 400);
+      const placeholders = chunk.map(() => '?').join(',');
+
+      const elemRows = db
+        .prepare(
+          `SELECT procedimiento_id, elemento FROM elementos_sustraidos WHERE procedimiento_id IN (${placeholders})`
+        )
+        .all(...chunk) as Array<{ procedimiento_id: number; elemento: string }>;
+
+      for (const er of elemRows) {
+        const nom = String(er.elemento || '').trim();
+        if (!nom) continue;
+        sustraidosMap.set(nom, { count: (sustraidosMap.get(nom)?.count || 0) + 1 });
+      }
+
+      const causantesRows = db
+        .prepare(
+          `SELECT * FROM causantes_hecho WHERE procedimiento_id IN (${placeholders}) ORDER BY id DESC`
+        )
+        .all(...chunk) as Array<Record<string, any>>;
+
+      const procsConCausante = new Set<number>();
+
+      for (const c of causantesRows) {
+        const pid = Number(c.procedimiento_id);
+        procsConCausante.add(pid);
+        const meta = procIndex.get(pid);
+        const sitKey = String(c.situacion_procesal || 'NO_CONSTA');
+        const sitLabel = ETIQUETA_SITUACION[sitKey] || sitKey;
+        const sexoKey = String(c.sexo || 'NO_CONSTA');
+        const sexoLabel = ETIQUETA_SEXO[sexoKey] || sexoKey;
+        const edadNum = c.edad !== null && c.edad !== undefined && c.edad !== '' ? Number(c.edad) : null;
+
+        let rangoEdad = 'Edad no consta';
+        if (edadNum !== null && Number.isFinite(edadNum)) {
+          if (edadNum < 18) rangoEdad = 'Menor (< 18 años)';
+          else if (edadNum <= 25) rangoEdad = '18 a 25 años';
+          else if (edadNum <= 35) rangoEdad = '26 a 35 años';
+          else if (edadNum <= 50) rangoEdad = '36 a 50 años';
+          else rangoEdad = 'Más de 50 años';
+        }
+
+        situacionMencMap.set(sitLabel, { count: (situacionMencMap.get(sitLabel)?.count || 0) + 1 });
+        sexoMencMap.set(sexoLabel, { count: (sexoMencMap.get(sexoLabel)?.count || 0) + 1 });
+        edadMencMap.set(rangoEdad, { count: (edadMencMap.get(rangoEdad)?.count || 0) + 1 });
+
+        listadoMencionados.push({
+          id: `caus-${c.id}`,
+          procedimiento_id: pid,
+          nro_expediente_acta: meta?.nro_expediente_acta || null,
+          fecha_hora: meta?.fecha_hora || '',
+          delito: meta?.delito || '—',
+          jurisdiccion: meta?.jurisdiccion || '—',
+          apellido_nombre: String(c.apellido_nombre || 'Sin identificar'),
+          alias: String(c.alias || ''),
+          dni: String(c.dni || ''),
+          edad: edadNum,
+          sexo: sexoLabel,
+          situacion_procesal: sitLabel,
+          direccion: String(c.direccion || ''),
+          descripcion: String(c.descripcion || ''),
+        });
+      }
+
+      // Sumar personas_involucradas de registros previos al wizard que no tengan fila en causantes_hecho
+      const persRows = db
+        .prepare(
+          `SELECT * FROM personas_involucradas WHERE procedimiento_id IN (${placeholders}) ORDER BY id DESC`
+        )
+        .all(...chunk) as Array<Record<string, any>>;
+
+      for (const pe of persRows) {
+        const pid = Number(pe.procedimiento_id);
+        if (procsConCausante.has(pid)) continue;
+        const meta = procIndex.get(pid);
+        const cant = Math.max(1, Number(pe.cantidad || 1));
+        const sitKey = String(pe.situacion || 'NO_CONSTA');
+        const sitLabel = ETIQUETA_SITUACION[sitKey] || sitKey;
+        const edadNum = pe.edad !== null && pe.edad !== undefined && pe.edad !== '' ? Number(pe.edad) : null;
+
+        situacionMencMap.set(sitLabel, { count: (situacionMencMap.get(sitLabel)?.count || 0) + cant });
+
+        if (pe.apellido_nombre || pe.dni || cant > 0) {
+          listadoMencionados.push({
+            id: `pers-${pe.id}`,
+            procedimiento_id: pid,
+            nro_expediente_acta: meta?.nro_expediente_acta || null,
+            fecha_hora: meta?.fecha_hora || '',
+            delito: meta?.delito || '—',
+            jurisdiccion: meta?.jurisdiccion || '—',
+            apellido_nombre: String(pe.apellido_nombre || `${cant} persona(s) registrada(s)`),
+            alias: '',
+            dni: String(pe.dni || ''),
+            edad: edadNum,
+            sexo: 'No consta',
+            situacion_procesal: sitLabel,
+            direccion: '',
+            descripcion: String(pe.observaciones || ''),
+          });
+        }
+      }
+    }
+  }
+
+  const denom = Math.max(1, total);
+  const franjaHoraria: ItemConteo[] = [
+    { etiqueta: 'Madrugada (00:00 a 05:59)', cantidad: franjaCounts.MADRUGADA, porcentaje: Math.round((franjaCounts.MADRUGADA / denom) * 1000) / 10, color: '#6366F1' },
+    { etiqueta: 'Mañana (06:00 a 11:59)', cantidad: franjaCounts.MANANA, porcentaje: Math.round((franjaCounts.MANANA / denom) * 1000) / 10, color: '#0EA5E9' },
+    { etiqueta: 'Tarde (12:00 a 18:59)', cantidad: franjaCounts.TARDE, porcentaje: Math.round((franjaCounts.TARDE / denom) * 1000) / 10, color: '#F59E0B' },
+    { etiqueta: 'Noche (19:00 a 23:59)', cantidad: franjaCounts.NOCHE, porcentaje: Math.round((franjaCounts.NOCHE / denom) * 1000) / 10, color: '#1E293B' },
+    ...(franjaCounts.SIN_DATO > 0
+      ? [{ etiqueta: 'Sin hora especificada', cantidad: franjaCounts.SIN_DATO, porcentaje: Math.round((franjaCounts.SIN_DATO / denom) * 1000) / 10, color: '#94A3B8' }]
+      : []),
+  ];
+
+  const delitosAgrupados = Array.from(delitoGroupMap.entries())
+    .map(([delito, info]) => ({
+      etiqueta: delito,
+      cantidad: info.count,
+      porcentaje: Math.round((info.count / denom) * 1000) / 10,
+      color: info.color,
+      modus: Array.from(info.modusMap.entries())
+        .map(([m, c]) => ({ etiqueta: m, cantidad: c, porcentaje: Math.round((c / Math.max(1, info.count)) * 1000) / 10 }))
+        .sort((a, b) => b.cantidad - a.cantidad),
+    }))
+    .sort((a, b) => b.cantidad - a.cantidad);
+
+  const totalMenc = Array.from(situacionMencMap.values()).reduce((acc, v) => acc + v.count, 0);
+  const totalSust = Array.from(sustraidosMap.values()).reduce((acc, v) => acc + v.count, 0);
+
+  return {
+    kpis: {
+      total,
+      procedimientos,
+      hechos,
+      esclarecidos,
+      enInvestigacion,
+      activos,
+      archivados,
+      tasaEsclarecimiento: total > 0 ? Math.round((esclarecidos / total) * 100) : 0,
+      totalMencionados: totalMenc,
+      totalElementosSustraidos: totalSust,
+    },
+    franjaHoraria,
+    lugarHecho: ordenarConteo(lugarMap, total),
+    detalleLugar: ordenarConteo(detalleLugarMap, total),
+    delitosAgrupados,
+    delitoModus: ordenarConteo(delitoModusFlatMap, total),
+    armaUtilizada: ordenarConteo(armaMap, total),
+    vehiculoUtilizado: ordenarConteo(vehiculoMap, total),
+    elementosSustraidos: ordenarConteo(sustraidosMap, Math.max(1, totalSust)),
+    dependencias: ordenarConteo(dependenciaMap, total),
+    jurisdicciones: ordenarConteo(jurisdiccionMap, total),
+    mencionados: {
+      total: totalMenc,
+      porSituacion: ordenarConteo(situacionMencMap, Math.max(1, totalMenc)),
+      porSexo: ordenarConteo(sexoMencMap, Math.max(1, totalMenc)),
+      porRangoEdad: ordenarConteo(edadMencMap, Math.max(1, totalMenc)),
+      listado: listadoMencionados,
+    },
+    evolucionMensual: Array.from(evolucionMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([ym, v]) => ({ clave: ym, ...v })),
+  };
+}
+
+estadisticasRouter.get('/delictual', (req, res) => {
+  try {
+    const db = getDb();
+    const baseConds: string[] = [];
+    const baseParams: Array<string | number> = [];
+
+    if (req.query.dependencia_id) {
+      baseConds.push('p.dependencia_id = ?');
+      baseParams.push(Number(req.query.dependencia_id));
+    }
+    if (req.query.delito_id) {
+      baseConds.push('p.delito_id = ?');
+      baseParams.push(Number(req.query.delito_id));
+    }
+    if (req.query.clase_registro) {
+      baseConds.push('p.clase_registro = ?');
+      baseParams.push(String(req.query.clase_registro));
+    }
+    if (req.query.jurisdiccion_ids) {
+      const jurIds = String(req.query.jurisdiccion_ids)
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isFinite(n) && n > 0);
+      if (jurIds.length === 1) {
+        baseConds.push('p.jurisdiccion_id = ?');
+        baseParams.push(jurIds[0]);
+      } else if (jurIds.length > 1) {
+        baseConds.push(`p.jurisdiccion_id IN (${jurIds.map(() => '?').join(',')})`);
+        baseParams.push(...jurIds);
+      }
+    }
+
+    const fechaDesde = req.query.fecha_desde ? String(req.query.fecha_desde) : undefined;
+    const fechaHasta = req.query.fecha_hasta ? String(req.query.fecha_hasta) : undefined;
+    const compDesde = req.query.comp_desde ? String(req.query.comp_desde) : undefined;
+    const compHasta = req.query.comp_hasta ? String(req.query.comp_hasta) : undefined;
+
+    const actual = calcularEstadisticaPeriodo(db, baseConds, baseParams, fechaDesde, fechaHasta);
+    const comparacion =
+      compDesde || compHasta
+        ? calcularEstadisticaPeriodo(db, baseConds, baseParams, compDesde, compHasta)
+        : null;
+
+    res.json({
+      actual,
+      comparacion,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Error al calcular la estadística delictual.' });
+  }
+});

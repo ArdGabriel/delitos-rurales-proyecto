@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { FileSpreadsheet, Download, Search, AlertCircle, TableProperties } from 'lucide-react';
+import { FileSpreadsheet, Download, Search, AlertCircle, TableProperties, BarChart3 } from 'lucide-react';
 import {
   CatalogosPayload,
   FilaMatrizMensual,
@@ -9,6 +9,7 @@ import {
 import { api } from '../services/api';
 import { formatNumberAR } from '../utils/formatters';
 import { CountUp } from './Motion';
+import { TableroEstadisticaDelictual } from './TableroEstadisticaDelictual';
 
 interface Props {
   catalogos: CatalogosPayload;
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export const MatrizEstadisticas: React.FC<Props> = ({ catalogos, refreshTrigger }) => {
+  const [vistaModulo, setVistaModulo] = useState<'DELICTUAL' | 'PLANILLA'>('DELICTUAL');
   const [modoPeriodo, setModoPeriodo] = useState<'CICLO_NOV_OCT' | 'CALENDARIO'>('CICLO_NOV_OCT');
   const [anioBase, setAnioBase] = useState<number>(2025); // Ciclo Nov 2025 – Oct 2026 por defecto
   const [dependenciaId, setDependenciaId] = useState<string>('');
@@ -225,24 +227,55 @@ export const MatrizEstadisticas: React.FC<Props> = ({ catalogos, refreshTrigger 
     <div className="page-stack">
       <div className="page-title">
         <div>
-          <h1>Estadísticas mensuales</h1>
+          <h1>Estadísticas y análisis delictual</h1>
           <p>
-            Matriz calculada solo sobre procedimientos realizados. Cada unidad de medida va en su propia fila: no se
-            mezclan kilos, cajas, medias reses, metros cúbicos ni litros.
+            {vistaModulo === 'DELICTUAL'
+              ? 'Cuadros, gráficos en barra, comparador de semanas/meses/años e Informe PDF alimentados automáticamente por el Mapa Operativo.'
+              : 'Matriz calculada sobre procedimientos realizados. Cada unidad de medida va en su propia fila sin mezclar magnitudes.'}
           </p>
         </div>
         <div className="actions">
-          <button type="button" className="btn" onClick={exportarExcel} disabled={sinFilas}>
-            <FileSpreadsheet size={16} aria-hidden="true" />
-            Exportar Excel
-          </button>
-          <button type="button" className="btn" onClick={exportarCSV} disabled={sinFilas}>
-            <Download size={16} aria-hidden="true" />
-            Exportar CSV
-          </button>
+          <div className="segmented" role="tablist" aria-label="Tipo de estadística">
+            <button
+              type="button"
+              aria-pressed={vistaModulo === 'DELICTUAL'}
+              onClick={() => setVistaModulo('DELICTUAL')}
+            >
+              <BarChart3 size={16} aria-hidden="true" />
+              Análisis delictual y comparativo
+            </button>
+            <button
+              type="button"
+              aria-pressed={vistaModulo === 'PLANILLA'}
+              onClick={() => setVistaModulo('PLANILLA')}
+            >
+              <FileSpreadsheet size={16} aria-hidden="true" />
+              Planilla mensual (Excel)
+            </button>
+          </div>
+
+          {vistaModulo === 'PLANILLA' && (
+            <>
+              <button type="button" className="btn" onClick={exportarExcel} disabled={sinFilas}>
+                <FileSpreadsheet size={16} aria-hidden="true" />
+                Exportar Excel
+              </button>
+              <button type="button" className="btn" onClick={exportarCSV} disabled={sinFilas}>
+                <Download size={16} aria-hidden="true" />
+                Exportar CSV
+              </button>
+            </>
+          )}
         </div>
       </div>
 
+      {vistaModulo === 'DELICTUAL' ? (
+        <TableroEstadisticaDelictual
+          catalogos={catalogos}
+          refreshTrigger={refreshTrigger}
+        />
+      ) : (
+        <>
       <div className="panel">
         <div className="matriz-filtros">
           <div className="field">
@@ -430,6 +463,8 @@ export const MatrizEstadisticas: React.FC<Props> = ({ catalogos, refreshTrigger 
               </div>
             )}
           </div>
+        </>
+      )}
         </>
       )}
     </div>

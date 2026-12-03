@@ -321,3 +321,80 @@ export interface MatrizMensualResponse {
   };
   filas: FilaMatrizMensual[];
 }
+
+
+// ============================================================================
+// ESTADÍSTICA DELICTUAL Y COMPARATIVA (MAPA -> ESTADÍSTICA)
+// ============================================================================
+
+export interface ItemEstadistico {
+  etiqueta: string;
+  cantidad: number;
+  porcentaje: number;
+  color?: string;
+}
+
+export interface DelitoAgrupadoEstadistico extends ItemEstadistico {
+  modus: ItemEstadistico[];
+}
+
+export interface MencionadoEstadisticoRow {
+  id: string;
+  procedimiento_id: number;
+  nro_expediente_acta: string | null;
+  fecha_hora: string;
+  delito: string;
+  jurisdiccion: string;
+  apellido_nombre: string;
+  alias: string;
+  dni: string;
+  edad: number | null;
+  sexo: string;
+  situacion_procesal: string;
+  direccion: string;
+  descripcion: string;
+}
+
+export interface BloqueEstadisticaDelictual {
+  kpis: {
+    total: number;
+    procedimientos: number;
+    hechos: number;
+    esclarecidos: number;
+    enInvestigacion: number;
+    activos: number;
+    archivados: number;
+    tasaEsclarecimiento: number;
+    totalMencionados: number;
+    totalElementosSustraidos: number;
+  };
+  franjaHoraria: ItemEstadistico[];
+  lugarHecho: ItemEstadistico[];
+  detalleLugar: ItemEstadistico[];
+  delitosAgrupados: DelitoAgrupadoEstadistico[];
+  delitoModus: ItemEstadistico[];
+  armaUtilizada: ItemEstadistico[];
+  vehiculoUtilizado: ItemEstadistico[];
+  elementosSustraidos: ItemEstadistico[];
+  dependencias: ItemEstadistico[];
+  jurisdicciones: ItemEstadistico[];
+  mencionados: {
+    total: number;
+    porSituacion: ItemEstadistico[];
+    porSexo: ItemEstadistico[];
+    porRangoEdad: ItemEstadistico[];
+    listado: MencionadoEstadisticoRow[];
+  };
+  evolucionMensual: Array<{
+    clave: string;
+    label: string;
+    proc: number;
+    hecho: number;
+    total: number;
+  }>;
+}
+
+export interface EstadisticaDelictualResponse {
+  actual: BloqueEstadisticaDelictual;
+  comparacion: BloqueEstadisticaDelictual | null;
+}
