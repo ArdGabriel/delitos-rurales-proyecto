@@ -2252,6 +2252,7 @@
 .an-bar-track {
   height: 10px;
   width: 100%;
+  max-width: 100%;
   border-radius: 999px;
   background: var(--surface-2);
   overflow: hidden;
@@ -2259,8 +2260,17 @@
 
 .an-bar-fill {
   height: 100%;
+  max-width: 100%;
   border-radius: 999px;
   transition: width 0.35s ease;
+}
+
+/* Las tarjetas del tablero nunca desbordan la columna ni la hoja */
+.form-grid > .panel,
+.form-grid > section,
+.form-grid > .span-all {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .an-vchart {

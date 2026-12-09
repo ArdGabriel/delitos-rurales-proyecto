@@ -474,14 +474,17 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
             style={{
               display: 'grid',
               gridTemplateColumns:
-                verCuadro && verGrafico ? 'minmax(290px, 1fr) minmax(300px, 1.15fr)' : 'minmax(0, 1fr)',
+                verCuadro && verGrafico
+                  ? 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))'
+                  : 'minmax(0, 1fr)',
               gap: 18,
               alignItems: 'start',
+              minWidth: 0,
             }}
           >
             {/* CUADRO ESTADÍSTICO */}
             {verCuadro && (
-              <div className="table-wrap bordered" style={{ maxHeight: 310 }}>
+              <div className="table-wrap bordered" style={{ maxHeight: 310, minWidth: 0, maxWidth: '100%' }}>
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -698,7 +701,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
                 return `
                   <div class="bar-item">
                     <div class="bar-top">
-                      <span>${escaparHtml(r.etiqueta)}</span>
+                      <span title="${escaparHtml(r.etiqueta)}">${escaparHtml(r.etiqueta)}</span>
                       <span><strong>${r.cantA}</strong>${comp ? ` vs ${r.cantB}` : ` (${r.pctA}%)`}</span>
                     </div>
                     <div class="bar-track"><div class="bar-fill" style="width:${wA}%;background:${c}"></div></div>
@@ -875,22 +878,27 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
     .head-left h1 { margin: 2px 0 0; font-size: 15px; color: #0F172A; }
     .head-right { text-align: right; font-size: 9.5px; color: #475569; }
     .meta-band { background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 6px; padding: 7px 11px; margin-bottom: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
-    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+    .kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .kpi-box { min-width: 0; overflow-wrap: anywhere; }
     .kpi-box { border: 1px solid #CBD5E1; border-radius: 7px; padding: 8px 10px; background: #F8FAFC; }
     .kpi-box span { display: block; font-size: 9px; font-weight: 700; text-transform: uppercase; color: #64748B; }
     .kpi-box strong { display: block; font-size: 18px; font-weight: 800; margin-top: 2px; }
     .kpi-box small { font-size: 9px; color: #166534; font-weight: 600; }
     .sec-block { margin-bottom: 16px; page-break-inside: avoid; }
     h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: #14532D; border-bottom: 1px solid #CBD5E1; padding-bottom: 4px; margin: 0 0 9px; }
-    .two-col { display: grid; grid-template-columns: 1fr 1.1fr; gap: 12px; align-items: start; }
-    .one-col { display: block; }
-    table { width: 100%; border-collapse: collapse; font-size: 9.8px; }
-    th, td { border: 1px solid #CBD5E1; padding: 4.5px 6.5px; text-align: left; vertical-align: top; }
+    html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+    .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+    .two-col > * { min-width: 0; max-width: 100%; }
+    .one-col { display: block; width: 100%; }
+    table { width: 100%; max-width: 100%; border-collapse: collapse; font-size: 9.4px; table-layout: fixed; }
+    th, td { border: 1px solid #CBD5E1; padding: 4px 5.5px; text-align: left; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
     th { background: #F1F5F9; font-weight: 700; text-transform: uppercase; font-size: 9px; color: #1E293B; }
-    .chart-box { border: 1px solid #E2E8F0; border-radius: 7px; padding: 9px 11px; background: #FFFFFF; }
-    .bar-item { margin-bottom: 7px; }
-    .bar-top { display: flex; justify-content: space-between; gap: 8px; font-size: 9.5px; margin-bottom: 2px; }
-    .bar-track { height: 9px; background: #F1F5F9; border-radius: 999px; overflow: hidden; }
+    .chart-box { border: 1px solid #E2E8F0; border-radius: 7px; padding: 8px 10px; background: #FFFFFF; min-width: 0; max-width: 100%; overflow: hidden; }
+    .bar-item { margin-bottom: 7px; min-width: 0; }
+    .bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 9px; margin-bottom: 2px; min-width: 0; }
+    .bar-top > span:first-child { flex: 1 1 0%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-top > span:last-child { flex-shrink: 0; white-space: nowrap; }
+    .bar-track { width: 100%; height: 9px; background: #F1F5F9; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 999px; }
     .notes { border: 1px solid #CBD5E1; background: #F8FAFC; border-radius: 7px; padding: 9px 11px; white-space: pre-line; margin-bottom: 14px; }
     .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 30px; page-break-inside: avoid; text-align: center; font-size: 9.5px; color: #475569; }
