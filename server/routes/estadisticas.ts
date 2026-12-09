@@ -729,12 +729,43 @@ const ETIQUETA_SEXO: Record<string, string> = {
   NO_CONSTA: 'No consta',
 };
 
+interface FiltrosCruzados {
+  delitoLabel?: string;
+  franjaLabel?: string;
+  lugarLabel?: string;
+  armaLabel?: string;
+  vehiculoLabel?: string;
+}
+
+function resolverFranjaKey(franjaRaw: unknown, fechaHoraRaw: unknown): 'MADRUGADA' | 'MANANA' | 'TARDE' | 'NOCHE' | 'SIN_DATO' {
+  const fh = String(franjaRaw || '');
+  if (fh === 'MADRUGADA' || fh === 'MANANA' || fh === 'TARDE' || fh === 'NOCHE') return fh;
+  const timePart = String(fechaHoraRaw || '').split(/[T ]/)[1] || '';
+  const hh = Number(timePart.slice(0, 2));
+  if (timePart.length >= 2 && Number.isFinite(hh)) {
+    if (hh < 6) return 'MADRUGADA';
+    if (hh < 12) return 'MANANA';
+    if (hh < 19) return 'TARDE';
+    return 'NOCHE';
+  }
+  return 'SIN_DATO';
+}
+
+const ETIQUETA_FRANJA_MAP: Record<string, string> = {
+  MADRUGADA: 'Madrugada (00:00 a 05:59)',
+  MANANA: 'Mañana (06:00 a 11:59)',
+  TARDE: 'Tarde (12:00 a 18:59)',
+  NOCHE: 'Noche (19:00 a 23:59)',
+  SIN_DATO: 'Sin hora especificada',
+};
+
 function calcularEstadisticaPeriodo(
   db: ReturnType<typeof getDb>,
   baseConds: string[],
   baseParams: Array<string | number>,
   fechaDesde?: string,
-  fechaHasta?: string
+  fechaHasta?: string,
+  cruzados?: FiltrosCruzados
 ) {
   const conds = [...baseConds];
   const params = [...baseParams];
@@ -787,7 +818,34 @@ function calcularEstadisticaPeriodo(
     )
     .all(...params) as Array<Record<string, any>>;
 
-  const total = rows.length;
+  const rowsFiltradas = rows.filter((r) => {
+    if (cruzados?.delitoLabel) {
+      const dl = String(r.delito_nombre || r.tipificacion_nombre || 'Sin tipificar');
+      const ml = String(r.modus_operandi_nombre || 'Sin modus especificado');
+      if (dl !== cruzados.delitoLabel && `${dl} — ${ml}` !== cruzados.delitoLabel) return false;
+    }
+    if (cruzados?.franjaLabel) {
+      const fk = resolverFranjaKey(r.franja_horaria, r.fecha_hora);
+      if (ETIQUETA_FRANJA_MAP[fk] !== cruzados.franjaLabel) return false;
+    }
+    if (cruzados?.lugarLabel) {
+      const lug = String(r.lugar_hecho_nombre || 'Ámbito rural / Sin especificar');
+      if (lug !== cruzados.lugarLabel) return false;
+    }
+    if (cruzados?.armaLabel) {
+      const armas = parseArrayJsonSafe(r.armas_utilizadas);
+      const lista = armas.length === 0 ? ['Ninguna / No consta'] : armas;
+      if (!lista.includes(cruzados.armaLabel)) return false;
+    }
+    if (cruzados?.vehiculoLabel) {
+      const vehs = parseArrayJsonSafe(r.vehiculos_utilizados);
+      const lista = vehs.length === 0 ? ['No consta'] : vehs;
+      if (!lista.includes(cruzados.vehiculoLabel)) return false;
+    }
+    return true;
+  });
+
+  const total = rowsFiltradas.length;
   let procedimientos = 0;
   let hechos = 0;
   let esclarecidos = 0;
@@ -822,7 +880,7 @@ function calcularEstadisticaPeriodo(
     { fecha_hora: string; nro_expediente_acta: string | null; delito: string; jurisdiccion: string }
   >();
 
-  for (const r of rows) {
+  for (const r of rowsFiltradas) {
     const id = Number(r.id);
     procIds.push(id);
 
@@ -1150,15 +1208,30 @@ estadisticasRouter.get('/delictual', (req, res) => {
       }
     }
 
+    if (req.query.sustraido_label) {
+      baseConds.push(
+        'EXISTS (SELECT 1 FROM elementos_sustraidos es WHERE es.procedimiento_id = p.id AND es.elemento = ?)'
+      );
+      baseParams.push(String(req.query.sustraido_label));
+    }
+
+    const cruzados: FiltrosCruzados = {
+      delitoLabel: req.query.delito_label ? String(req.query.delito_label) : undefined,
+      franjaLabel: req.query.franja_label ? String(req.query.franja_label) : undefined,
+      lugarLabel: req.query.lugar_label ? String(req.query.lugar_label) : undefined,
+      armaLabel: req.query.arma_label ? String(req.query.arma_label) : undefined,
+      vehiculoLabel: req.query.vehiculo_label ? String(req.query.vehiculo_label) : undefined,
+    };
+
     const fechaDesde = req.query.fecha_desde ? String(req.query.fecha_desde) : undefined;
     const fechaHasta = req.query.fecha_hasta ? String(req.query.fecha_hasta) : undefined;
     const compDesde = req.query.comp_desde ? String(req.query.comp_desde) : undefined;
     const compHasta = req.query.comp_hasta ? String(req.query.comp_hasta) : undefined;
 
-    const actual = calcularEstadisticaPeriodo(db, baseConds, baseParams, fechaDesde, fechaHasta);
+    const actual = calcularEstadisticaPeriodo(db, baseConds, baseParams, fechaDesde, fechaHasta, cruzados);
     const comparacion =
       compDesde || compHasta
-        ? calcularEstadisticaPeriodo(db, baseConds, baseParams, compDesde, compHasta)
+        ? calcularEstadisticaPeriodo(db, baseConds, baseParams, compDesde, compHasta, cruzados)
         : null;
 
     res.json({

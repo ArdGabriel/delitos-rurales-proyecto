@@ -40,6 +40,7 @@ import {
   Paso8ElementosSecuestrados,
 } from './wizard/Pasos6a8';
 import { Modal, Morph } from './Motion';
+import { ModalSelectorMapa } from './SelectorMapaUbicacion';
 
 export interface CoordenadasInicialesWizard {
   lat: number;
@@ -120,7 +121,7 @@ export const WizardCargaHecho: React.FC<Props> = ({
 }) => {
   const esEdicion = Boolean(registroEditar);
   const [paso, setPaso] = useState<number>(1);
-  const [abrirMapaSignal, setAbrirMapaSignal] = useState<number>(0);
+  const [mostrarModalMapa, setMostrarModalMapa] = useState<boolean>(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -546,21 +547,30 @@ export const WizardCargaHecho: React.FC<Props> = ({
 
         <div className="wizard-head-bar">
           <div className="wizard-head-group">
-            <span className="wizard-coord-box" title="Coordenadas geográficas del hecho">
+            <span
+              className="wizard-coord-box"
+              title="Coordenadas geográficas del hecho"
+              style={
+                paso1.latitud && paso1.longitud
+                  ? { borderColor: 'var(--accent)', background: 'var(--accent-soft)' }
+                  : undefined
+              }
+            >
               <span className="wizard-coord-text">
-                <MapPin size={15} aria-hidden="true" style={{ color: 'var(--accent)' }} />
+                <MapPin
+                  size={15}
+                  aria-hidden="true"
+                  style={{ color: paso1.latitud && paso1.longitud ? 'var(--accent)' : 'var(--text-3)' }}
+                />
                 <span>{coordsTexto}</span>
               </span>
               <button
                 type="button"
                 className="wizard-coord-action"
-                onClick={() => {
-                  setPaso(1);
-                  setAbrirMapaSignal((n) => n + 1);
-                }}
-                title="Marcar o ajustar el punto en el mapa"
+                onClick={() => setMostrarModalMapa(true)}
+                title="Abrir mapa para marcar o ajustar la ubicación"
               >
-                Marcar en mapa
+                {paso1.latitud && paso1.longitud ? 'Cambiar punto' : 'Marcar en el mapa'}
               </button>
             </span>
           </div>
@@ -679,7 +689,7 @@ export const WizardCargaHecho: React.FC<Props> = ({
           <Paso1Hecho
             catalogos={catalogos}
             datos={paso1}
-            abrirMapaSignal={abrirMapaSignal}
+            onAbrirMapa={() => setMostrarModalMapa(true)}
             onChange={(parcial) => setPaso1((prev) => ({ ...prev, ...parcial }))}
             onRecargarCatalogos={onRecargarCatalogos}
           />
@@ -796,6 +806,25 @@ export const WizardCargaHecho: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {mostrarModalMapa && (
+        <ModalSelectorMapa
+          latitudInicial={paso1.latitud}
+          longitudInicial={paso1.longitud}
+          jurisdicciones={catalogos.jurisdicciones}
+          onCerrar={() => setMostrarModalMapa(false)}
+          onConfirmar={({ latitud, longitud, jurisdiccionId, direccion }) => {
+            setPaso1((prev) => ({
+              ...prev,
+              latitud,
+              longitud,
+              ...(jurisdiccionId ? { jurisdiccion_id: jurisdiccionId } : {}),
+              ...(!prev.direccion_hecho.trim() && direccion ? { direccion_hecho: direccion } : {}),
+            }));
+            setMostrarModalMapa(false);
+          }}
+        />
+      )}
     </div>
   );
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, Eye, EyeOff, KeyRound, Wand2, X } from 'lucide-react';
+import { AlertCircle, Check, Copy, Eye, EyeOff, KeyRound, Wand2, X } from 'lucide-react';
 import { Modal } from './Motion';
 
 interface Props {
@@ -28,8 +28,20 @@ export const ModalPassword: React.FC<Props> = ({
   const [nueva, setNueva] = useState('');
   const [repetir, setRepetir] = useState('');
   const [ver, setVer] = useState(false);
+  const [copiada, setCopiada] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+
+  const copiarClave = async () => {
+    if (!nueva) return;
+    try {
+      await navigator.clipboard.writeText(nueva);
+      setCopiada(true);
+      window.setTimeout(() => setCopiada(false), 2000);
+    } catch {
+      // Fallback silencioso si el navegador bloquea portapapeles
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,7 +64,7 @@ export const ModalPassword: React.FC<Props> = ({
   };
 
   return (
-    <Modal onClose={onCerrar} labelledBy="pwd-modal-title" maxWidth={460}>
+    <Modal onClose={onCerrar} labelledBy="pwd-modal-title" maxWidth={480}>
       <div className="modal-head">
         <div>
           <h2 id="pwd-modal-title">{titulo}</h2>
@@ -118,12 +130,25 @@ export const ModalPassword: React.FC<Props> = ({
               />
               <button
                 type="button"
-                className="btn icon"
+                className="btn sm"
                 onClick={() => setVer((v) => !v)}
                 aria-label={ver ? 'Ocultar contraseña' : 'Ver contraseña'}
+                title={ver ? 'Ocultar contraseña' : 'Ver contraseña'}
               >
-                {ver ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                {ver ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                <span>{ver ? 'Ocultar' : 'Ver'}</span>
               </button>
+              {nueva.length > 0 && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={copiarClave}
+                  title="Copiar contraseña para enviársela al usuario"
+                >
+                  {copiada ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                  <span>{copiada ? 'Copiada' : 'Copiar'}</span>
+                </button>
+              )}
             </div>
           </div>
 

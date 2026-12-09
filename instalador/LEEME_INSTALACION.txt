@@ -1,0 +1,28 @@
+=========================================================================
+  SISTEMA OPERATIVO, MAPA DELICTUAL Y ESTADÍSTICA — DGDRyA TUCUMÁN
+  Guía rápida del Instalador para Windows (v1.0.0)
+=========================================================================
+
+1. INSTALACIÓN (EN ESTA PC O CUALQUIER OTRA PC CON WINDOWS 10 / 11):
+   - Ejecute "Instalar_Sistema_DGDRyA_Setup.exe" con doble clic.
+   - El instalador es 100% autónomo: NO necesita instalar Node.js ni
+     dependencias adicionales en la computadora destino.
+   - Al finalizar creará el acceso directo "Sistema Operativo DGDRyA"
+     con el escudo oficial en el Escritorio y en el Menú Inicio.
+
+2. USO DIARIO:
+   - Abra el programa desde el ícono del Escritorio "Sistema Operativo DGDRyA".
+   - Se abrirá en su propia ventana de escritorio sin consolas negras y
+     quedará activo el escudo de la DGDRyA en la bandeja del sistema
+     (junto al reloj de Windows), desde donde puede hacer copias de
+     seguridad (.sqlite) en un clic o cerrar completamente el motor.
+
+3. CREDENCIALES POR DEFECTO:
+   - Administrador: ardilesgabriel1@gmail.com  |  Clave: Genaro@1
+   - Operador:      operador1                  |  Clave: Rurales2026!
+
+4. UBICACIÓN DE DATOS Y RESPALDOS:
+   - Base de datos SQLite y PDFs adjuntos:
+     %LOCALAPPDATA%\DGDRyA\data\dgdrya.sqlite
+   - Al actualizar o reinstalar el programa, sus hechos y procedimientos
+     cargados se conservan automáticamente.

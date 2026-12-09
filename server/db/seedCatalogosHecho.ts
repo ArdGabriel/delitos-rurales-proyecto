@@ -121,8 +121,15 @@ export function seedCatalogosHecho(db: DatabaseSync): void {
     for (const [n, la, lo] of JURISDICCIONES) insJur.run(n, la, lo);
 
     // Sembrar las 130 jurisdicciones oficiales de Comisarías de la Policía de Tucumán (desde el KML convertido)
-    const geoPath = path.join(process.cwd(), 'public', 'data', 'jurisdicciones_tucuman.geojson');
-    if (fs.existsSync(geoPath)) {
+    const geoCandidates = [
+      process.env.DGDRYA_DIST_DIR
+        ? path.join(path.resolve(process.env.DGDRYA_DIST_DIR), 'data', 'jurisdicciones_tucuman.geojson')
+        : '',
+      path.join(process.cwd(), 'dist', 'data', 'jurisdicciones_tucuman.geojson'),
+      path.join(process.cwd(), 'public', 'data', 'jurisdicciones_tucuman.geojson'),
+    ].filter(Boolean);
+    const geoPath = geoCandidates.find((p) => fs.existsSync(p));
+    if (geoPath) {
       try {
         const raw = fs.readFileSync(geoPath, 'utf8');
         const geo = JSON.parse(raw) as {

@@ -9,14 +9,22 @@ import {
 import { api } from '../services/api';
 import { formatNumberAR } from '../utils/formatters';
 import { CountUp } from './Motion';
-import { TableroEstadisticaDelictual } from './TableroEstadisticaDelictual';
+import {
+  FiltrosInicialesEstadistica,
+  TableroEstadisticaDelictual,
+} from './TableroEstadisticaDelictual';
 
 interface Props {
   catalogos: CatalogosPayload;
   refreshTrigger: number;
+  filtrosIniciales?: FiltrosInicialesEstadistica;
 }
 
-export const MatrizEstadisticas: React.FC<Props> = ({ catalogos, refreshTrigger }) => {
+export const MatrizEstadisticas: React.FC<Props> = ({
+  catalogos,
+  refreshTrigger,
+  filtrosIniciales,
+}) => {
   const [vistaModulo, setVistaModulo] = useState<'DELICTUAL' | 'PLANILLA'>('DELICTUAL');
   const [modoPeriodo, setModoPeriodo] = useState<'CICLO_NOV_OCT' | 'CALENDARIO'>('CICLO_NOV_OCT');
   const [anioBase, setAnioBase] = useState<number>(2025); // Ciclo Nov 2025 – Oct 2026 por defecto
@@ -227,11 +235,16 @@ export const MatrizEstadisticas: React.FC<Props> = ({ catalogos, refreshTrigger 
     <div className="page-stack">
       <div className="page-title">
         <div>
-          <h1>Estadísticas y análisis delictual</h1>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <h1>Centro estadístico e informes</h1>
+            {filtrosIniciales?.etiquetaZona && vistaModulo === 'DELICTUAL' && (
+              <span className="tag ok">{filtrosIniciales.etiquetaZona}</span>
+            )}
+          </div>
           <p>
             {vistaModulo === 'DELICTUAL'
-              ? 'Cuadros, gráficos en barra, comparador de semanas/meses/años e Informe PDF alimentados automáticamente por el Mapa Operativo.'
-              : 'Matriz calculada sobre procedimientos realizados. Cada unidad de medida va en su propia fila sin mezclar magnitudes.'}
+              ? 'Cuadros dinámicos interactivos, gráficos en barra, comparador de períodos e Informe Ejecutivo PDF alimentados por el Mapa Operativo.'
+              : 'Planilla operativa oficial calculada sobre procedimientos realizados. Cada unidad de medida va en su propia fila sin mezclar magnitudes.'}
           </p>
         </div>
         <div className="actions">
@@ -242,7 +255,7 @@ export const MatrizEstadisticas: React.FC<Props> = ({ catalogos, refreshTrigger 
               onClick={() => setVistaModulo('DELICTUAL')}
             >
               <BarChart3 size={16} aria-hidden="true" />
-              Análisis delictual y comparativo
+              Estadística delictual e Informe PDF
             </button>
             <button
               type="button"
@@ -250,7 +263,7 @@ export const MatrizEstadisticas: React.FC<Props> = ({ catalogos, refreshTrigger 
               onClick={() => setVistaModulo('PLANILLA')}
             >
               <FileSpreadsheet size={16} aria-hidden="true" />
-              Planilla mensual (Excel)
+              Planilla operativa (Excel)
             </button>
           </div>
 
@@ -273,6 +286,7 @@ export const MatrizEstadisticas: React.FC<Props> = ({ catalogos, refreshTrigger 
         <TableroEstadisticaDelictual
           catalogos={catalogos}
           refreshTrigger={refreshTrigger}
+          filtrosIniciales={filtrosIniciales}
         />
       ) : (
         <>

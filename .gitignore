@@ -16,6 +16,11 @@ data/*.sqlite-wal
 data/*.sqlite-shm
 data/*.sqlite-journal
 data/*.db
+data/pdfs/
+
+# Binarios pesados del instalador (las fuentes en installer/ sí se versionan)
+installer/.staging/
+instalador/*.exe
 
 # Logs
 *.log

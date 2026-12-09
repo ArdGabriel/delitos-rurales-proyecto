@@ -23,6 +23,7 @@ import { MapaOperativo } from './components/MapaOperativo';
 import { CoordenadasInicialesWizard, WizardCargaHecho } from './components/WizardCargaHecho';
 import { LibroRegistroOperativo } from './components/LibroRegistroOperativo';
 import { MatrizEstadisticas } from './components/MatrizEstadisticas';
+import { FiltrosInicialesEstadistica } from './components/TableroEstadisticaDelictual';
 import { AdministracionCatalogos } from './components/AdministracionCatalogos';
 import { AdministracionUsuarios } from './components/AdministracionUsuarios';
 import { ModalDetalleProcedimiento } from './components/ModalDetalleProcedimiento';
@@ -38,7 +39,7 @@ const MODULOS: Array<{ id: ModuloActivo; label: string; seccion: string; icon: t
   { id: 'MAPA', label: 'Mapa operativo', seccion: 'Operaciones', icon: MapIcon },
   { id: 'CARGA', label: 'Cargar hecho', seccion: 'Operaciones', icon: FilePlus2 },
   { id: 'LIBRO', label: 'Libro operativo', seccion: 'Operaciones', icon: ClipboardList },
-  { id: 'ESTADISTICAS', label: 'Estadísticas mensuales', seccion: 'Análisis', icon: BarChart3 },
+  { id: 'ESTADISTICAS', label: 'Centro estadístico', seccion: 'Análisis', icon: BarChart3 },
   { id: 'CATALOGOS', label: 'Catálogos', seccion: 'Administración', icon: Settings, soloAdmin: true },
   { id: 'USUARIOS', label: 'Usuarios', seccion: 'Administración', icon: Users, soloAdmin: true },
 ];
@@ -87,6 +88,10 @@ export const App: React.FC = () => {
   const [registroEditar, setRegistroEditar] = useState<ProcedimientoDetalle | null>(null);
   const [coordenadasCarga, setCoordenadasCarga] = useState<CoordenadasInicialesWizard | null>(null);
   const [focoMapa, setFocoMapa] = useState<{ lat: number; lng: number; id?: number } | null>(null);
+  const [filtrosEstadisticaMapa, setFiltrosEstadisticaMapa] = useState<FiltrosInicialesEstadistica | undefined>(
+    undefined
+  );
+  const [solicitudesClavePendientes, setSolicitudesClavePendientes] = useState<number>(0);
 
   const sidebarRef = useRef<HTMLElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -103,6 +108,19 @@ export const App: React.FC = () => {
     setSinRespuesta(false);
   };
 
+  const refrescarSolicitudesClave = useCallback(async (rolActual?: string) => {
+    if ((rolActual ?? usuario?.rol) !== 'ADMIN') {
+      setSolicitudesClavePendientes(0);
+      return;
+    }
+    try {
+      const sols = await api.listarSolicitudesClave();
+      setSolicitudesClavePendientes(sols.filter((s) => s.estado === 'PENDIENTE').length);
+    } catch {
+      // Silencioso si no hay conexión momentánea
+    }
+  }, [usuario?.rol]);
+
   const cargarInicial = async () => {
     setErrorInicial(null);
     try {
@@ -111,6 +129,7 @@ export const App: React.FC = () => {
         cfg.googleMapsApiKey || ((import.meta as any).env?.VITE_GOOGLE_MAPS_API_KEY as string) || ''
       );
       setCatalogos(cats);
+      await refrescarSolicitudesClave(usuario?.rol);
       marcarActualizado();
     } catch (err: any) {
       setSinRespuesta(true);
@@ -213,6 +232,9 @@ export const App: React.FC = () => {
     if (id === 'CARGA') {
       setRegistroEditar(null);
       setCoordenadasCarga(null);
+    }
+    if (id === 'ESTADISTICAS') {
+      setFiltrosEstadisticaMapa(undefined);
     }
     if (id === 'CATALOGOS') {
       setTabCatalogos('DEPENDENCIAS');
@@ -326,26 +348,47 @@ export const App: React.FC = () => {
         </button>
 
         <nav aria-label="Secciones del sistema">
-          {modulosVisibles.map(({ id, label, icon: Icon }) => {
+          {modulosVisibles.map(({ id, label, seccion, icon: Icon }, idx) => {
             const activo = modulo === id;
+            const mostrarSeccion = idx === 0 || modulosVisibles[idx - 1].seccion !== seccion;
             return (
-              <button
-                key={id}
-                type="button"
-                className={`nav-link${activo ? ' active' : ''}`}
-                aria-current={activo ? 'page' : undefined}
-                onClick={() => irA(id)}
-              >
-                {activo && (
-                  <motion.span
-                    layoutId="nav-active"
-                    className="nav-active-bg"
-                    transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
-                  />
-                )}
-                <Icon size={18} aria-hidden="true" />
-                <span className="nav-label">{label}</span>
-              </button>
+              <React.Fragment key={id}>
+                {mostrarSeccion && <div className="nav-section-label">{seccion}</div>}
+                <button
+                  type="button"
+                  className={`nav-link${activo ? ' active' : ''}`}
+                  aria-current={activo ? 'page' : undefined}
+                  onClick={() => irA(id)}
+                >
+                  {activo && (
+                    <motion.span
+                      layoutId="nav-active"
+                      className="nav-active-bg"
+                      transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
+                    />
+                  )}
+                  <Icon size={18} aria-hidden="true" />
+                  <span className="nav-label">{label}</span>
+                  {id === 'USUARIOS' && solicitudesClavePendientes > 0 && (
+                    <span
+                      style={{
+                        marginLeft: 'auto',
+                        position: 'relative',
+                        zIndex: 1,
+                        padding: '1px 7px',
+                        borderRadius: 999,
+                        background: '#eab308',
+                        color: '#1a1a1a',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                      }}
+                      title={`${solicitudesClavePendientes} solicitud(es) de recuperación de clave pendiente(s)`}
+                    >
+                      {solicitudesClavePendientes}
+                    </span>
+                  )}
+                </button>
+              </React.Fragment>
             );
           })}
         </nav>
@@ -399,6 +442,23 @@ export const App: React.FC = () => {
               <span className={`status-dot ${estadoConexion === 'ok' ? '' : estadoConexion}`} aria-hidden="true" />
               <span className="connection-label">{textoConexion}</span>
             </span>
+            {esAdmin && solicitudesClavePendientes > 0 && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => irA('USUARIOS')}
+                style={{
+                  borderColor: 'var(--accent)',
+                  background: 'var(--accent-soft)',
+                  color: 'var(--accent-text)',
+                  fontWeight: 700,
+                }}
+                title="Ver solicitudes de recuperación de contraseña pendientes"
+              >
+                <KeyRound size={15} aria-hidden="true" />
+                <span>Recuperar clave ({solicitudesClavePendientes})</span>
+              </button>
+            )}
             <button
               className="btn ghost icon"
               type="button"
@@ -469,6 +529,10 @@ export const App: React.FC = () => {
                     setCoordenadasCarga(coords || null);
                     setModulo('CARGA');
                   }}
+                  onIrAEstadisticas={(filtros) => {
+                    setFiltrosEstadisticaMapa(filtros);
+                    setModulo('ESTADISTICAS');
+                  }}
                   refreshTrigger={refreshTrigger}
                   onDatosActualizados={notificarCambioDatos}
                   onAviso={mostrarAviso}
@@ -515,7 +579,13 @@ export const App: React.FC = () => {
                 />
               )}
 
-              {modulo === 'ESTADISTICAS' && <MatrizEstadisticas catalogos={catalogos} refreshTrigger={refreshTrigger} />}
+              {modulo === 'ESTADISTICAS' && (
+                <MatrizEstadisticas
+                  catalogos={catalogos}
+                  refreshTrigger={refreshTrigger}
+                  filtrosIniciales={filtrosEstadisticaMapa}
+                />
+              )}
 
               {modulo === 'CATALOGOS' && esAdmin && (
                 <AdministracionCatalogos
@@ -532,6 +602,7 @@ export const App: React.FC = () => {
                   catalogos={catalogos}
                   usuarioActualId={usuario.id}
                   onApiKeyActualizada={cargarInicial}
+                  onSolicitudesActualizadas={() => refrescarSolicitudesClave('ADMIN')}
                   onAviso={mostrarAviso}
                 />
               )}

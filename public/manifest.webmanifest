@@ -1,0 +1,23 @@
+{
+  "name": "DGDRyA · Policía de Tucumán",
+  "short_name": "DGDRyA",
+  "description": "Sistema Operativo, Mapa Delictual y Centro Estadístico - Dirección General de Delitos Rurales y Ambientales",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05441d",
+  "theme_color": "#066828",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon-32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    }
+  ]
+}

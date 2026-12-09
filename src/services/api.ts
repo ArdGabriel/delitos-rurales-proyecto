@@ -45,6 +45,23 @@ export interface UsuarioAdmin extends UsuarioSesion {
   creado_en: string;
 }
 
+export interface SolicitudRecuperacionClave {
+  id: number;
+  codigo: string;
+  username_ingresado: string;
+  usuario_id: number | null;
+  usuario_username: string | null;
+  nombre_completo: string | null;
+  jerarquia_cargo: string | null;
+  dependencia_nombre: string | null;
+  usuario_activo: boolean | null;
+  nota_contacto: string;
+  estado: 'PENDIENTE' | 'RESUELTA' | 'DESCARTADA';
+  resuelta_por: string | null;
+  creado_en: string;
+  resuelto_en: string | null;
+}
+
 export const api = {
   login: (username: string, password: string) =>
     requestJson<{ user: UsuarioSesion }>('/api/auth/login', {
@@ -58,8 +75,31 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ actual, nueva }),
     }),
+  solicitarRecuperacionClave: (username: string, nota_contacto?: string) =>
+    requestJson<{ ok: boolean; solicitudId: number; codigo: string }>('/api/auth/recuperar-clave', {
+      method: 'POST',
+      body: JSON.stringify({ username, nota_contacto }),
+    }),
+  consultarEstadoRecuperacion: (username: string) =>
+    requestJson<{
+      encontrada: boolean;
+      codigo?: string;
+      estado?: 'PENDIENTE' | 'RESUELTA' | 'DESCARTADA';
+      creado_en?: string;
+      resuelto_en?: string | null;
+    }>(`/api/auth/estado-recuperacion?username=${encodeURIComponent(username)}`),
 
   listarUsuarios: () => requestJson<UsuarioAdmin[]>('/api/usuarios'),
+  listarSolicitudesClave: () => requestJson<SolicitudRecuperacionClave[]>('/api/usuarios/solicitudes-clave'),
+  resolverSolicitudClave: (id: number, password: string) =>
+    requestJson<{ ok: boolean }>(`/api/usuarios/solicitudes-clave/${id}/resolver`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+  descartarSolicitudClave: (id: number) =>
+    requestJson<{ ok: boolean }>(`/api/usuarios/solicitudes-clave/${id}/descartar`, {
+      method: 'POST',
+    }),
   crearUsuario: (payload: {
     username: string;
     nombre_completo: string;
@@ -247,6 +287,12 @@ export const api = {
     delito_id?: number | string;
     clase_registro?: string;
     jurisdiccion_ids?: string;
+    delito_label?: string;
+    franja_label?: string;
+    lugar_label?: string;
+    arma_label?: string;
+    vehiculo_label?: string;
+    sustraido_label?: string;
   }) => {
     const qs = new URLSearchParams();
     if (params) {

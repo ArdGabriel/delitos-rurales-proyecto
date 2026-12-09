@@ -2,13 +2,10 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getDb, normalizeFechaHora } from '../db/connection.ts';
+import { getDataDir, getDb, normalizeFechaHora } from '../db/connection.ts';
 import { requireAdmin } from '../middleware/auth.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const PDF_DIR = path.resolve(__dirname, '../../data/pdfs');
+const PDF_DIR = path.join(getDataDir(), 'pdfs');
 
 function ensurePdfDir(): void {
   if (!fs.existsSync(PDF_DIR)) {

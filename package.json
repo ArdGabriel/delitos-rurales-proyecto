@@ -9,6 +9,7 @@
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",
     "build": "vite build",
+    "build:installer": "node installer/build-installer.mjs",
     "start": "tsx server/index.ts",
     "db:init": "tsx server/db/init.ts"
   },

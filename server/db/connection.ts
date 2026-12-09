@@ -13,9 +13,19 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
 
 let dbInstance: DatabaseSync | null = null;
 
+export function getDataDir(): string {
+  if (process.env.DGDRYA_DATA_DIR && process.env.DGDRYA_DATA_DIR.trim()) {
+    return path.resolve(process.env.DGDRYA_DATA_DIR.trim());
+  }
+  return path.resolve(ROOT_DIR, 'data');
+}
+
 export function getDbPath(): string {
-  const envPath = process.env.DATABASE_PATH || './data/dgdrya.sqlite';
-  return path.isAbsolute(envPath) ? envPath : path.resolve(ROOT_DIR, envPath);
+  if (process.env.DATABASE_PATH && process.env.DATABASE_PATH.trim()) {
+    const envPath = process.env.DATABASE_PATH.trim();
+    return path.isAbsolute(envPath) ? envPath : path.resolve(ROOT_DIR, envPath);
+  }
+  return path.join(getDataDir(), 'dgdrya.sqlite');
 }
 
 export function getDb(): DatabaseSync {
@@ -33,7 +43,13 @@ export function getDb(): DatabaseSync {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA journal_mode = WAL;');
 
-  const schemaPath = path.resolve(__dirname, 'schema.sqlite.sql');
+  const schemaCandidates = [
+    path.resolve(__dirname, 'schema.sqlite.sql'),
+    path.resolve(__dirname, 'db', 'schema.sqlite.sql'),
+    path.resolve(process.cwd(), 'schema.sqlite.sql'),
+    path.resolve(ROOT_DIR, 'server', 'db', 'schema.sqlite.sql'),
+  ];
+  const schemaPath = schemaCandidates.find((p) => fs.existsSync(p)) || schemaCandidates[0];
   const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
   db.exec(schemaSql);
   ejecutarMigraciones(db);

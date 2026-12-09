@@ -12,7 +12,14 @@ export function seedUsuariosIfEmpty(db: DatabaseSync): void {
     `INSERT INTO usuarios (username, nombre_completo, jerarquia_cargo, dependencia_id, password_hash, rol, activo)
      VALUES (?, ?, ?, ?, ?, ?, 1)`
   );
-  ins.run('admin', 'Administrador del Sistema', 'Administrador', dep?.id ?? null, bcrypt.hashSync('Admin2026!', 10), 'ADMIN');
+  ins.run(
+    'ardilesgabriel1@gmail.com',
+    'Administrador del Sistema',
+    'Administrador',
+    dep?.id ?? null,
+    bcrypt.hashSync('Genaro@1', 10),
+    'ADMIN'
+  );
   ins.run('operador1', 'Operador de Prueba', 'Oficial Ayudante', dep?.id ?? null, bcrypt.hashSync('Rurales2026!', 10), 'USUARIO');
-  console.log('[DGDRyA] Usuarios iniciales creados: admin y operador1');
+  console.log('[DGDRyA] Usuarios iniciales creados: ardilesgabriel1@gmail.com y operador1');
 }

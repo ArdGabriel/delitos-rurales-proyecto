@@ -7,7 +7,6 @@ import {
   TipoProcedimiento,
 } from '../../types/domain';
 import { BuscadorSelect } from '../BuscadorSelect';
-import { SelectorMapaUbicacion } from '../SelectorMapaUbicacion';
 import {
   calcularFranjaHoraria,
   calcularMesYDia,
@@ -53,7 +52,7 @@ export interface EstadoPaso2 {
 interface PropsPaso1 {
   catalogos: CatalogosPayload;
   datos: EstadoPaso1;
-  abrirMapaSignal?: number;
+  onAbrirMapa?: () => void;
   onChange: (parcial: Partial<EstadoPaso1>) => void;
   onRecargarCatalogos: () => Promise<void>;
 }
@@ -61,21 +60,10 @@ interface PropsPaso1 {
 export const Paso1Hecho: React.FC<PropsPaso1> = ({
   catalogos,
   datos,
-  abrirMapaSignal,
+  onAbrirMapa,
   onChange,
   onRecargarCatalogos,
 }) => {
-  const [mostrarMapa, setMostrarMapa] = useState(false);
-  const mapaRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (abrirMapaSignal && abrirMapaSignal > 0) {
-      setMostrarMapa(true);
-      setTimeout(() => {
-        mapaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 80);
-    }
-  }, [abrirMapaSignal]);
   const [agregandoDetalle, setAgregandoDetalle] = useState(false);
   const [nuevoDetalle, setNuevoDetalle] = useState('');
   const direccionInputRef = useRef<HTMLInputElement | null>(null);
@@ -300,54 +288,14 @@ export const Paso1Hecho: React.FC<PropsPaso1> = ({
           <button
             type="button"
             className="btn"
-            onClick={() => setMostrarMapa((v) => !v)}
+            onClick={() => onAbrirMapa?.()}
           >
             <MapPin size={16} aria-hidden="true" />
-            {mostrarMapa ? 'Ocultar mapa de coordenadas' : 'Seleccionar o ajustar Lat / Lng en mapa'}
+            {datos.latitud && datos.longitud
+              ? `Ubicación: ${Number(datos.latitud).toFixed(4)}, ${Number(datos.longitud).toFixed(4)} (Cambiar)`
+              : 'Abrir mapa para marcar ubicación'}
           </button>
         </div>
-
-        {mostrarMapa && (
-          <div ref={mapaRef} className="span-all" style={{ display: 'grid', gap: 10 }}>
-            <div className="coord-row">
-              <label className="field">
-                <span className="field-label">Latitud</span>
-                <input
-                  type="number"
-                  step="0.000001"
-                  value={datos.latitud}
-                  onChange={(e) => onChange({ latitud: e.target.value })}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Longitud</span>
-                <input
-                  type="number"
-                  step="0.000001"
-                  value={datos.longitud}
-                  onChange={(e) => onChange({ longitud: e.target.value })}
-                />
-              </label>
-            </div>
-            <SelectorMapaUbicacion
-              latitud={datos.latitud}
-              longitud={datos.longitud}
-              onChange={(lat, lng) => {
-                const latNum = Number(lat);
-                const lngNum = Number(lng);
-                const jurId =
-                  Number.isFinite(latNum) && Number.isFinite(lngNum)
-                    ? detectarJurisdiccionExacta(latNum, lngNum, catalogos.jurisdicciones).id
-                    : null;
-                onChange({
-                  latitud: lat,
-                  longitud: lng,
-                  ...(jurId ? { jurisdiccion_id: jurId } : {}),
-                });
-              }}
-            />
-          </div>
-        )}
       </div>
 
       <div className="form-grid">

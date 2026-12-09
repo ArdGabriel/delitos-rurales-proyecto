@@ -1,5 +1,4 @@
-/* Sistema visual "consola operativa" (kit-estilo-lapacho): fuente autoalojada y tokens de los tres temas.
-   El primer tema del kit (negro y amarillo) se reemplaza por el Escudo DGDRyA, como hizo DIGEDROP con el suyo. */
+/* Sistema visual "consola operativa" DGDRyA: fuente autoalojada y tokens refinados para los tres temas. */
 @font-face {
   font-family: 'Public Sans';
   src: url('/fonts/public-sans-latin-wght-normal.woff2') format('woff2');
@@ -18,55 +17,61 @@
 :root {
   --font: 'Public Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --fs-xs: 0.75rem; --fs-sm: 0.8125rem; --fs-base: 0.875rem; --fs-md: 1rem; --fs-lg: 1.25rem; --fs-xl: 1.75rem; --fs-2xl: 2.5rem;
-  --r-sm: 6px; --r-md: 8px; --r-lg: 12px;
-  --header-height: 64px; --footer-height: 104px; --sidebar-width: 272px;
+  --r-sm: 8px; --r-md: 10px; --r-lg: 16px;
+  --header-height: 64px; --footer-height: 96px; --sidebar-width: 274px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --t-press: 140ms; --t-fast: 160ms; --t-base: 220ms; --t-slow: 320ms;
 }
 
-/* Escudo DGDRyA, por defecto. Colores medidos sobre escudo/Diseño sin título (1).png: verde del anillo #066828,
-   oro del borde #d5c127 y verde claro del mapa #99c36d (base de los tintes). El oro no llega a 3:1 sobre blanco:
-   fuera de la barra lateral va oscurecido (foco #8a7300, segunda serie #9e8700). Paneles blancos: los separa su borde. */
+/* Escudo DGDRyA (por defecto): verde institucional profundo + superficie limpia con contraste y elevación sutil. */
 :root, :root[data-theme="escudo"] {
   color-scheme: light;
-  --bg: #ffffff; --surface: #ffffff; --surface-2: #eef5ea; --surface-3: #dfecd6;
-  --line: #c8d8c0; --line-strong: #a9bfa0;
-  --text: #0f2216; --text-2: #34493a; --text-3: #56695a;
-  --accent: #066828; --accent-hover: #05561f; --on-accent: #ffffff; --accent-text: #066828;
-  --accent-soft: rgba(6, 104, 40, .08); --accent-line: rgba(6, 104, 40, .4);
-  --focus: #8a7300;
-  --ok: #1b7340; --ok-soft: #e2f2e7;
-  --warn: #9c4a12; --warn-soft: #fbebdd;
-  --danger: #b42525; --danger-soft: #fbe5e5; --danger-ink: #7c1414;
-  --info: #0b62a0; --info-soft: #e1eefa;
-  --side-bg: #066828; --side-line: rgba(213, 193, 39, .3); --side-text: #f4faf0; --side-text-2: #cfe6c0; --side-hover: #055a22;
-  --side-active-bg: rgba(0, 0, 0, .22); --side-active-text: #f2e27c; --side-mark: #d5c127;
-  --scrim: rgba(15, 34, 22, .45);
-  --shadow-pop: 0 14px 34px rgba(15, 34, 22, .16), 0 2px 6px rgba(15, 34, 22, .08);
-  --skeleton: #e8f0e4; --skeleton-hi: #f5f9f3;
-  --map-bg: #eef5ea; --map-filter: saturate(.85);
-  --chart-1: #066828; --chart-2: #9e8700;
+  --bg: #f3f6f4; --surface: #ffffff; --surface-2: #edf3ee; --surface-3: #e1ebe3;
+  --line: #dbe4dd; --line-strong: #bdcdc1;
+  --text: #0f2217; --text-2: #3b5042; --text-3: #5e7264;
+  --accent: #086b2d; --accent-hover: #065724; --on-accent: #ffffff; --accent-text: #075f27;
+  --accent-soft: rgba(8, 107, 45, .09); --accent-line: rgba(8, 107, 45, .36);
+  --focus: #9b8008;
+  --ok: #157347; --ok-soft: #e2f4ea;
+  --warn: #a14d12; --warn-soft: #fcf0e2;
+  --danger: #b82828; --danger-soft: #fce8e8; --danger-ink: #7c1414;
+  --info: #0c63a5; --info-soft: #e4f0fb;
+  --side-bg: #05441d;
+  --side-gradient: linear-gradient(168deg, #085d28 0%, #05431c 54%, #032c12 100%);
+  --side-line: rgba(218, 198, 66, .24); --side-text: #f4faf5; --side-text-2: #b9d7c2; --side-hover: rgba(255, 255, 255, .08);
+  --side-active-bg: rgba(255, 255, 255, .14); --side-active-text: #f6e78a; --side-mark: #dec638;
+  --scrim: rgba(10, 26, 17, .5);
+  --shadow-xs: 0 1px 2px rgba(10, 32, 18, .05);
+  --shadow-sm: 0 4px 14px -4px rgba(10, 32, 18, .07), 0 1px 3px rgba(10, 32, 18, .04);
+  --shadow-pop: 0 18px 42px -10px rgba(10, 32, 18, .18), 0 4px 12px -2px rgba(10, 32, 18, .08);
+  --skeleton: #e4ece6; --skeleton-hi: #f4f8f5;
+  --map-bg: #eaf1ec; --map-filter: saturate(.88);
+  --chart-1: #086b2d; --chart-2: #a58b0c;
 }
 
 /* Azul institucional oscuro: guardia nocturna. */
 :root[data-theme="azul-noche"] {
   color-scheme: dark;
-  --bg: #07111f; --surface: #0c1a2e; --surface-2: #11223b; --surface-3: #192e4d;
-  --line: #1a2d49; --line-strong: #2b4568;
-  --text: #ecf2fb; --text-2: #a9b9d2; --text-3: #8296b5;
-  --accent: #4ea4ff; --accent-hover: #78baff; --on-accent: #04101f; --accent-text: #74b6ff;
-  --accent-soft: rgba(78, 164, 255, .14); --accent-line: rgba(78, 164, 255, .55);
+  --bg: #06101e; --surface: #0c1a2e; --surface-2: #12243e; --surface-3: #1a3152;
+  --line: #1c314f; --line-strong: #2d4970;
+  --text: #eef4fc; --text-2: #a8bad4; --text-3: #7f95b5;
+  --accent: #4ea4ff; --accent-hover: #74b8ff; --on-accent: #04101f; --accent-text: #7cc0ff;
+  --accent-soft: rgba(78, 164, 255, .15); --accent-line: rgba(78, 164, 255, .52);
   --focus: #f2c230;
   --ok: #5ed3a0; --ok-soft: rgba(94, 211, 160, .14);
   --warn: #f2bd5c; --warn-soft: rgba(242, 189, 92, .15);
-  --danger: #ff8080; --danger-soft: rgba(255, 128, 128, .14); --danger-ink: #ffdada;
+  --danger: #ff8080; --danger-soft: rgba(255, 128, 128, .15); --danger-ink: #ffdada;
   --info: #7cc7ff; --info-soft: rgba(124, 199, 255, .14);
-  --side-bg: #040b16; --side-line: #12223a; --side-text: #ecf2fb; --side-text-2: #9fb0ca; --side-hover: #0c1a2e;
-  --side-active-bg: rgba(78, 164, 255, .16); --side-active-text: #8cc4ff; --side-mark: #4ea4ff;
-  --scrim: rgba(2, 8, 18, .66);
-  --shadow-pop: 0 14px 34px rgba(1, 6, 15, .6), 0 2px 6px rgba(1, 6, 15, .45);
+  --side-bg: #040b16;
+  --side-gradient: linear-gradient(168deg, #09182e 0%, #050f1f 58%, #030812 100%);
+  --side-line: rgba(78, 164, 255, .16); --side-text: #eef4fc; --side-text-2: #9ab0cf; --side-hover: rgba(255, 255, 255, .06);
+  --side-active-bg: rgba(78, 164, 255, .17); --side-active-text: #94cbff; --side-mark: #4ea4ff;
+  --scrim: rgba(2, 8, 18, .7);
+  --shadow-xs: 0 1px 3px rgba(0, 0, 0, .28);
+  --shadow-sm: 0 8px 22px -6px rgba(0, 0, 0, .42), 0 1px 3px rgba(0, 0, 0, .3);
+  --shadow-pop: 0 20px 46px rgba(0, 4, 12, .65), 0 4px 12px rgba(0, 4, 12, .45);
   --skeleton: #11223b; --skeleton-hi: #1a3050;
   --map-bg: #0c1a2e; --map-filter: invert(1) hue-rotate(185deg) brightness(.82) contrast(.9) saturate(.55);
   --chart-1: #4ea4ff; --chart-2: #f2c230;
@@ -75,34 +80,34 @@
 /* Azul institucional claro: oficina de día. */
 :root[data-theme="azul-dia"] {
   color-scheme: light;
-  --bg: #f2f5fa; --surface: #ffffff; --surface-2: #eaf0f7; --surface-3: #dce5f1;
-  --line: #d9e1ec; --line-strong: #b6c4d8;
-  --text: #0b1a33; --text-2: #46587a; --text-3: #5b6c89;
-  --accent: #0b4fb3; --accent-hover: #093f90; --on-accent: #ffffff; --accent-text: #0b4fb3;
-  --accent-soft: rgba(11, 79, 179, .08); --accent-line: rgba(11, 79, 179, .4);
+  --bg: #f1f5fb; --surface: #ffffff; --surface-2: #e9eff8; --surface-3: #dce5f2;
+  --line: #d7e0ed; --line-strong: #b4c3d8;
+  --text: #0b1a33; --text-2: #445778; --text-3: #5d6f8e;
+  --accent: #0b52ba; --accent-hover: #084196; --on-accent: #ffffff; --accent-text: #0b52ba;
+  --accent-soft: rgba(11, 82, 186, .09); --accent-line: rgba(11, 82, 186, .38);
   --focus: #b86f00;
   --ok: #11713f; --ok-soft: #e1f3e9;
   --warn: #8a5200; --warn-soft: #fbefd9;
-  --danger: #b42525; --danger-soft: #fbe5e5; --danger-ink: #7c1414;
+  --danger: #b82828; --danger-soft: #fce8e8; --danger-ink: #7c1414;
   --info: #0b62a0; --info-soft: #e1eefa;
-  --side-bg: #0b1f3f; --side-line: #17305a; --side-text: #f1f5fc; --side-text-2: #b3c2db; --side-hover: #12294f;
-  --side-active-bg: rgba(255, 255, 255, .1); --side-active-text: #ffffff; --side-mark: #f2c230;
-  --scrim: rgba(8, 20, 42, .45);
-  --shadow-pop: 0 14px 34px rgba(13, 35, 72, .16), 0 2px 6px rgba(13, 35, 72, .08);
+  --side-bg: #0a1f40;
+  --side-gradient: linear-gradient(168deg, #102e5e 0%, #0b2042 54%, #061329 100%);
+  --side-line: rgba(242, 194, 48, .22); --side-text: #f2f6fd; --side-text-2: #b2c3dd; --side-hover: rgba(255, 255, 255, .08);
+  --side-active-bg: rgba(255, 255, 255, .13); --side-active-text: #ffffff; --side-mark: #f2c230;
+  --scrim: rgba(8, 20, 42, .48);
+  --shadow-xs: 0 1px 2px rgba(13, 35, 72, .05);
+  --shadow-sm: 0 4px 14px -4px rgba(13, 35, 72, .08), 0 1px 3px rgba(13, 35, 72, .04);
+  --shadow-pop: 0 18px 42px -10px rgba(13, 35, 72, .18), 0 4px 12px -2px rgba(13, 35, 72, .08);
   --skeleton: #e5ebf3; --skeleton-hi: #f4f7fb;
   --map-bg: #e9eef5; --map-filter: saturate(.85);
-  --chart-1: #0b4fb3; --chart-2: #b86f00;
+  --chart-1: #0b52ba; --chart-2: #b86f00;
 }
 
-
-/* Tokens propios de la DGDRyA (como en DIGEDROP). */
+/* Tokens propios de la DGDRyA */
 :root {
-  /* Trazo de los pines: va sobre las teselas del mapa, no sobre la interfaz. */
   --marker-stroke: #000000;
 }
-/* Borde de los campos con 3:1 contra la página, los paneles y las filas (--line-strong queda por debajo). */
-:root, :root[data-theme="escudo"] { --field-line: #6c8562; }
-:root[data-theme="azul-noche"] { --field-line: #5a7499; }
-:root[data-theme="azul-dia"] { --field-line: #73839c; }
-/* Escudo: dentro de la barra verde el foco va en oro (3,8:1) y los estados en tonos claros. */
-:root[data-theme="escudo"] .sidebar { --focus: #d5c127; --ok: #9ee6bd; --warn: #ffc38f; --danger: #ffc9c3; }
+:root, :root[data-theme="escudo"] { --field-line: #8aa090; }
+:root[data-theme="azul-noche"] { --field-line: #546f94; }
+:root[data-theme="azul-dia"] { --field-line: #7a8da8; }
+:root[data-theme="escudo"] .sidebar { --focus: #dec638; --ok: #9ee6bd; --warn: #ffc38f; --danger: #ffc9c3; }

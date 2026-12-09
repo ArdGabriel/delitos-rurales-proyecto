@@ -39,7 +39,7 @@ import {
 import { buildDelitoMarkerHtml, DelitoIconSvg } from '../utils/delitoIcons';
 import { LeafletCanvasHeatmap } from '../utils/heatmapLayer';
 import { CoordenadasInicialesWizard } from './WizardCargaHecho';
-import { PanelAnalisisEstadistico } from './PanelAnalisisEstadistico';
+import { FiltrosInicialesEstadistica } from './TableroEstadisticaDelictual';
 import {
   cargarJurisdiccionesGeoJson,
   detectarJurisdiccionExacta,
@@ -194,6 +194,7 @@ interface Props {
   onLimpiarFocoMapa: () => void;
   onAbrirDetalle: (id: number) => void;
   onIrACargaConPunto: (coords?: CoordenadasInicialesWizard) => void;
+  onIrAEstadisticas: (filtros?: FiltrosInicialesEstadistica) => void;
   refreshTrigger: number;
   onDatosActualizados: () => void;
   onAviso: (texto: string, tipo?: 'ok' | 'error') => void;
@@ -206,6 +207,7 @@ export const MapaOperativo: React.FC<Props> = ({
   onLimpiarFocoMapa,
   onAbrirDetalle,
   onIrACargaConPunto,
+  onIrAEstadisticas,
   refreshTrigger,
   onDatosActualizados,
   onAviso,
@@ -250,10 +252,9 @@ export const MapaOperativo: React.FC<Props> = ({
   const [pinSeleccionadoPopup, setPinSeleccionadoPopup] = useState<ProcedimientoResumen | null>(null);
   const [puntoActivo, setPuntoActivo] = useState<PuntoMapaActivo | null>(null);
 
-  // Tabla de atributos desplegable desde la base de la página + Modal de Análisis
+  // Tabla de atributos desplegable desde la base de la página
   const [tablaAtributosAbierta, setTablaAtributosAbierta] = useState<boolean>(false);
   const [tablaExpandida, setTablaExpandida] = useState<boolean>(false);
-  const [mostrarAnalisisModal, setMostrarAnalisisModal] = useState<boolean>(false);
   const [filtroAtributos, setFiltroAtributos] = useState<string>('');
   const [confirmBorrarId, setConfirmBorrarId] = useState<number | null>(null);
   const [borrandoId, setBorrandoId] = useState<number | null>(null);
@@ -1068,8 +1069,18 @@ export const MapaOperativo: React.FC<Props> = ({
             <button
               type="button"
               className="map-dock-btn active"
-              onClick={() => setMostrarAnalisisModal(true)}
-              title="Abrir panel de análisis estadístico, gráficos de barras e Informe PDF"
+              onClick={() =>
+                onIrAEstadisticas({
+                  fechaDesde: filtrosActivos.fechaDesde || undefined,
+                  fechaHasta: filtrosActivos.fechaHasta || undefined,
+                  dependenciaId: filtrosActivos.dependenciaId || undefined,
+                  jurisdiccionIds: jurisdiccionIdsActivos || undefined,
+                  delitoId: filtrosActivos.delitoId || undefined,
+                  claseRegistro: filtrosActivos.claseRegistro || undefined,
+                  etiquetaZona: descripcionAlcance,
+                })
+              }
+              title="Ir al Centro estadístico con los filtros actuales del mapa"
             >
               <Sparkles size={15} aria-hidden="true" />
               <span>Analizar todo</span>
@@ -2022,24 +2033,6 @@ export const MapaOperativo: React.FC<Props> = ({
           )}
         </AnimatePresence>
       </div>
-
-      {/* PANEL EJECUTIVO DE ANÁLISIS ESTADÍSTICO, GRÁFICOS DE BARRA E INFORME PDF */}
-      {mostrarAnalisisModal && (
-        <PanelAnalisisEstadistico
-          catalogos={catalogos}
-          refreshTrigger={refreshTrigger}
-          filtrosIniciales={{
-            fechaDesde: filtrosActivos.fechaDesde || undefined,
-            fechaHasta: filtrosActivos.fechaHasta || undefined,
-            dependenciaId: filtrosActivos.dependenciaId || undefined,
-            jurisdiccionIds: jurisdiccionIdsActivos || undefined,
-            delitoId: filtrosActivos.delitoId || undefined,
-            claseRegistro: filtrosActivos.claseRegistro || undefined,
-            etiquetaZona: descripcionAlcance,
-          }}
-          onClose={() => setMostrarAnalisisModal(false)}
-        />
-      )}
     </div>
   );
 };

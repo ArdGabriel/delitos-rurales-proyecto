@@ -4,6 +4,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { getDb } from './db/connection.ts';
 import { catalogosRouter } from './routes/catalogos.ts';
@@ -26,7 +27,11 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '30mb' }));
 app.use(cookieParser());
 
-// Pública: login / logout / sesión
+// Pública: verificación rápida del lanzador de escritorio y login / logout / sesión
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, app: 'DGDRyA', version: '1.0.0' });
+});
+
 app.use('/api/auth', authRouter);
 
 // Protegidas: requieren sesión
@@ -51,7 +56,12 @@ app.use('/api/usuarios', usuariosRouter);
 app.use('/api/ajustes', ajustesRouter);
 
 // Servir frontend compilado en producción si existe dist/
-const distPath = path.resolve(ROOT_DIR, 'dist');
+const distCandidates = [
+  process.env.DGDRYA_DIST_DIR ? path.resolve(process.env.DGDRYA_DIST_DIR) : '',
+  path.resolve(__dirname, 'dist'),
+  path.resolve(ROOT_DIR, 'dist'),
+].filter(Boolean);
+const distPath = distCandidates.find((p) => fs.existsSync(p)) || path.resolve(ROOT_DIR, 'dist');
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath));
   app.get('*', (req, res, next) => {
@@ -63,6 +73,16 @@ if (fs.existsSync(distPath)) {
   });
 }
 
-app.listen(PORT, '127.0.0.1', () => {
+const HOST = process.env.HOST || '0.0.0.0';
+
+app.listen(PORT, HOST, () => {
   console.log(`[DGDRyA Server] API operativa ejecutándose en http://127.0.0.1:${PORT}`);
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const iface of nets[name] || []) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        console.log(`[DGDRyA Server] Acceso desde móvil / red local (${name}): http://${iface.address}:${PORT}`);
+      }
+    }
+  }
 });

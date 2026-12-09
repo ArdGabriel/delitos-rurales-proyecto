@@ -53,4 +53,17 @@ export function ejecutarMigraciones(db: DatabaseSync): void {
     ['lugar_hecho_id', 'INT REFERENCES cat_lugares_hecho(id)'],
     ['detalle_lugar_id', 'INT REFERENCES cat_detalles_lugar(id)'],
   ]);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS solicitudes_recuperacion_clave (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username_ingresado TEXT NOT NULL,
+      usuario_id INTEGER NULL REFERENCES usuarios(id) ON DELETE SET NULL,
+      nota_contacto TEXT NOT NULL DEFAULT '',
+      estado TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (estado IN ('PENDIENTE', 'RESUELTA', 'DESCARTADA')),
+      resuelta_por TEXT NULL,
+      creado_en TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      resuelto_en TEXT NULL
+    );
+  `);
 }
