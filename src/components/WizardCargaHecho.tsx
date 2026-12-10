@@ -39,7 +39,8 @@ import {
   Paso7Allanamiento,
   Paso8ElementosSecuestrados,
 } from './wizard/Pasos6a8';
-import { Modal, Morph } from './Motion';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { easeOut, Modal, Morph } from './Motion';
 import { ModalSelectorMapa } from './SelectorMapaUbicacion';
 
 export interface CoordenadasInicialesWizard {
@@ -120,7 +121,14 @@ export const WizardCargaHecho: React.FC<Props> = ({
   onAviso,
 }) => {
   const esEdicion = Boolean(registroEditar);
+  const reduce = useReducedMotion();
   const [paso, setPaso] = useState<number>(1);
+  const [dirPaso, setDirPaso] = useState<1 | -1>(1);
+  const irAPaso = (nuevo: number) => {
+    const destino = Math.max(1, Math.min(PASOS.length, nuevo));
+    setDirPaso(destino >= paso ? 1 : -1);
+    setPaso(destino);
+  };
   const [mostrarModalMapa, setMostrarModalMapa] = useState<boolean>(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -658,7 +666,7 @@ export const WizardCargaHecho: React.FC<Props> = ({
                 type="button"
                 className={`wizard-step-btn${activo ? ' active' : ''}${completo && !activo ? ' done' : ''}`}
                 aria-current={activo ? 'step' : undefined}
-                onClick={() => setPaso(p.num)}
+                onClick={() => irAPaso(p.num)}
               >
                 <span className="wizard-step-num" aria-hidden="true">
                   {completo && !activo ? <Check size={12} strokeWidth={3} /> : p.num}
@@ -685,6 +693,14 @@ export const WizardCargaHecho: React.FC<Props> = ({
           </div>
         )}
 
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={paso}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, x: dirPaso * 16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, x: dirPaso * -12 }}
+            transition={{ duration: 0.18, ease: easeOut }}
+          >
         {paso === 1 && (
           <Paso1Hecho
             catalogos={catalogos}
@@ -762,6 +778,8 @@ export const WizardCargaHecho: React.FC<Props> = ({
             onChangeAnimales={setAnimales}
           />
         )}
+          </motion.div>
+        </AnimatePresence>
         </div>
       </div>
 
@@ -775,7 +793,7 @@ export const WizardCargaHecho: React.FC<Props> = ({
           <button
             type="button"
             className="btn sm"
-            onClick={() => setPaso((p) => Math.max(1, p - 1))}
+            onClick={() => irAPaso(paso - 1)}
             disabled={paso === 1 || guardando}
           >
             <ChevronLeft size={15} aria-hidden="true" />
@@ -786,7 +804,7 @@ export const WizardCargaHecho: React.FC<Props> = ({
             <button
               type="button"
               className="btn sm"
-              onClick={() => setPaso((p) => Math.min(PASOS.length, p + 1))}
+              onClick={() => irAPaso(paso + 1)}
               disabled={guardando}
             >
               Siguiente

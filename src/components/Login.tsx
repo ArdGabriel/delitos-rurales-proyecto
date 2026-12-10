@@ -221,7 +221,15 @@ export const Login: React.FC<Props> = ({ aviso, onIngreso }) => {
             <span className="login-radar-ring ring-1" />
             <span className="login-radar-ring ring-2" />
             <span className="login-radar-ring ring-3" />
-            <img className="login-identity-mark" src="/escudo-dgdrya.webp" alt="" />
+            <img
+              className="login-identity-mark"
+              src="/escudo-dgdrya.webp"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = '/escudo-dgdrya.png';
+              }}
+              alt=""
+            />
           </motion.div>
 
           <motion.header
@@ -236,6 +244,10 @@ export const Login: React.FC<Props> = ({ aviso, onIngreso }) => {
             >
               <img
                 src="/escudo-dgdrya.webp"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = '/escudo-dgdrya.png';
+                }}
                 alt="Escudo de Delitos Rurales y Ambientales"
                 width={72}
                 height={72}
@@ -357,7 +369,15 @@ export const Login: React.FC<Props> = ({ aviso, onIngreso }) => {
                       transition={{ duration: 4.6, repeat: Infinity, ease: 'easeInOut' }}
                     >
                       <span className="login-shield-ring" aria-hidden="true" />
-                      <img className="brand-mark" src="/escudo-dgdrya.webp" alt="" />
+                      <img
+                        className="brand-mark"
+                        src="/escudo-dgdrya.webp"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = '/escudo-dgdrya.png';
+                        }}
+                        alt="Escudo DGDRyA"
+                      />
                     </motion.div>
 
                     <div className="login-title-block">

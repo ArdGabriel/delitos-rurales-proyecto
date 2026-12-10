@@ -11,7 +11,7 @@ import { catalogosRouter } from './routes/catalogos.ts';
 import { procedimientosRouter } from './routes/procedimientos.ts';
 import { estadisticasRouter } from './routes/estadisticas.ts';
 import { authRouter, usuariosRouter, ajustesRouter } from './routes/auth.ts';
-import { getSetting, requireAdmin, requireAuth } from './middleware/auth.ts';
+import { getSetting, requireAuth } from './middleware/auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,7 +29,7 @@ app.use(cookieParser());
 
 // Pública: verificación rápida del lanzador de escritorio y login / logout / sesión
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'DGDRyA', version: '1.0.0' });
+  res.json({ ok: true, app: 'DGDRyA', version: '1.0.2' });
 });
 
 app.use('/api/auth', authRouter);
@@ -55,20 +55,38 @@ app.use('/api/estadisticas', requireAuth, estadisticasRouter);
 app.use('/api/usuarios', usuariosRouter);
 app.use('/api/ajustes', ajustesRouter);
 
-// Servir frontend compilado en producción si existe dist/
+// Servir frontend compilado en producción con caché nativa de alta velocidad
 const distCandidates = [
   process.env.DGDRYA_DIST_DIR ? path.resolve(process.env.DGDRYA_DIST_DIR) : '',
   path.resolve(__dirname, 'dist'),
   path.resolve(ROOT_DIR, 'dist'),
 ].filter(Boolean);
 const distPath = distCandidates.find((p) => fs.existsSync(p)) || path.resolve(ROOT_DIR, 'dist');
+
 if (fs.existsSync(distPath)) {
-  app.use(express.static(distPath));
+  app.use(
+    '/assets',
+    express.static(path.join(distPath, 'assets'), {
+      maxAge: '7d',
+      immutable: true,
+    })
+  );
+  app.use(
+    express.static(distPath, {
+      maxAge: '1h',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('manifest.webmanifest')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    })
+  );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) {
       next();
       return;
     }
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(distPath, 'index.html'));
   });
 }

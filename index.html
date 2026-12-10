@@ -10,10 +10,11 @@
     <meta name="apple-mobile-web-app-title" content="DGDRyA" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preload" href="/fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/escudo-dgdrya.webp" as="image" type="image/webp" />
     <script>
       // Aplica el tema guardado antes del primer pintado para evitar el destello del tema equivocado (misma lógica que src/theme/theme.ts).
       (function () {
-        var colors = { escudo: '#066828', 'azul-noche': '#07111f', 'azul-dia': '#f2f5fa' };
+        var colors = { escudo: '#05441d', 'azul-noche': '#06101e', 'azul-dia': '#0a1f40' };
         var theme = 'escudo';
         try { var saved = localStorage.getItem('dgdrya-tema'); if (colors[saved]) theme = saved; } catch (_) {}
         document.documentElement.dataset.theme = theme;
@@ -21,7 +22,8 @@
       })();
     </script>
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180.png" />
     <title>DGDRyA · Policía de Tucumán</title>
   </head>
   <body>

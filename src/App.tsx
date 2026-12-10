@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   BarChart3,
@@ -20,18 +20,30 @@ import {
 } from './types/domain';
 import { api, UsuarioSesion } from './services/api';
 import { MapaOperativo } from './components/MapaOperativo';
-import { CoordenadasInicialesWizard, WizardCargaHecho } from './components/WizardCargaHecho';
-import { LibroRegistroOperativo } from './components/LibroRegistroOperativo';
-import { MatrizEstadisticas } from './components/MatrizEstadisticas';
-import { FiltrosInicialesEstadistica } from './components/TableroEstadisticaDelictual';
-import { AdministracionCatalogos } from './components/AdministracionCatalogos';
-import { AdministracionUsuarios } from './components/AdministracionUsuarios';
+import type { CoordenadasInicialesWizard } from './components/WizardCargaHecho';
+import type { FiltrosInicialesEstadistica } from './components/TableroEstadisticaDelictual';
 import { ModalDetalleProcedimiento } from './components/ModalDetalleProcedimiento';
 import { ModalPassword } from './components/ModalPassword';
 import { InstitutionalFooter } from './components/InstitutionalFooter';
 import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { Login } from './components/Login';
 import { Aviso, Morph, PageTransition, Toast } from './components/Motion';
+
+const WizardCargaHecho = lazy(() =>
+  import('./components/WizardCargaHecho').then((m) => ({ default: m.WizardCargaHecho }))
+);
+const LibroRegistroOperativo = lazy(() =>
+  import('./components/LibroRegistroOperativo').then((m) => ({ default: m.LibroRegistroOperativo }))
+);
+const MatrizEstadisticas = lazy(() =>
+  import('./components/MatrizEstadisticas').then((m) => ({ default: m.MatrizEstadisticas }))
+);
+const AdministracionCatalogos = lazy(() =>
+  import('./components/AdministracionCatalogos').then((m) => ({ default: m.AdministracionCatalogos }))
+);
+const AdministracionUsuarios = lazy(() =>
+  import('./components/AdministracionUsuarios').then((m) => ({ default: m.AdministracionUsuarios }))
+);
 
 type ModuloActivo = 'MAPA' | 'CARGA' | 'LIBRO' | 'ESTADISTICAS' | 'CATALOGOS' | 'USUARIOS';
 
@@ -145,7 +157,17 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (usuario) cargarInicial();
+    if (usuario) {
+      cargarInicial();
+      // Precarga en segundo plano cuando el dispositivo queda libre para que cambiar de sección sea instantáneo
+      const t = window.setTimeout(() => {
+        import('./components/WizardCargaHecho').catch(() => {});
+        import('./components/LibroRegistroOperativo').catch(() => {});
+        import('./components/MatrizEstadisticas').catch(() => {});
+      }, 900);
+      return () => window.clearTimeout(t);
+    }
+    return undefined;
   }, [usuario?.id]);
 
   useEffect(() => {
@@ -340,7 +362,17 @@ export const App: React.FC = () => {
           <X size={20} />
         </button>
         <button type="button" className="brand" aria-label="DGDRyA, ir al mapa operativo" onClick={() => irA('MAPA')}>
-          <img className="brand-mark" src="/escudo-dgdrya.webp" alt="" width={56} height={56} />
+          <img
+            className="brand-mark"
+            src="/escudo-dgdrya.webp"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = '/escudo-dgdrya.png';
+            }}
+            alt=""
+            width={56}
+            height={56}
+          />
           <span className="brand-copy">
             <strong>Dirección General de Delitos Rurales y Ambientales</strong>
             <small>DGDRyA · Registro Operativo</small>
@@ -430,6 +462,18 @@ export const App: React.FC = () => {
             >
               <Menu size={20} />
             </button>
+            <img
+              className="topbar-mobile-shield"
+              src="/escudo-dgdrya.webp"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = '/escudo-dgdrya.png';
+              }}
+              alt="Escudo DGDRyA"
+              width={34}
+              height={34}
+              onClick={() => irA('MAPA')}
+            />
             <div className="topbar-title">
               <small>Policía de Tucumán · DGDRyA</small>
               <strong>
@@ -517,99 +561,152 @@ export const App: React.FC = () => {
             </div>
           ) : (
             <PageTransition id={modulo}>
-              {modulo === 'MAPA' && (
-                <MapaOperativo
-                  catalogos={catalogos}
-                  esAdmin={esAdmin}
-                  focoMapa={focoMapa}
-                  onLimpiarFocoMapa={() => setFocoMapa(null)}
-                  onAbrirDetalle={abrirDetallePorId}
-                  onIrACargaConPunto={(coords) => {
-                    setRegistroEditar(null);
-                    setCoordenadasCarga(coords || null);
-                    setModulo('CARGA');
-                  }}
-                  onIrAEstadisticas={(filtros) => {
-                    setFiltrosEstadisticaMapa(filtros);
-                    setModulo('ESTADISTICAS');
-                  }}
-                  refreshTrigger={refreshTrigger}
-                  onDatosActualizados={notificarCambioDatos}
-                  onAviso={mostrarAviso}
-                />
-              )}
+              <Suspense
+                fallback={
+                  <div className="skeleton-page" role="status" aria-busy="true">
+                    <div className="skeleton skeleton-title" />
+                    <div className="skeleton skeleton-band" />
+                    <div className="skeleton skeleton-block" />
+                  </div>
+                }
+              >
+                {modulo === 'MAPA' && (
+                  <MapaOperativo
+                    catalogos={catalogos}
+                    esAdmin={esAdmin}
+                    focoMapa={focoMapa}
+                    onLimpiarFocoMapa={() => setFocoMapa(null)}
+                    onAbrirDetalle={abrirDetallePorId}
+                    onIrACargaConPunto={(coords) => {
+                      setRegistroEditar(null);
+                      setCoordenadasCarga(coords || null);
+                      setModulo('CARGA');
+                    }}
+                    onIrAEstadisticas={(filtros) => {
+                      setFiltrosEstadisticaMapa(filtros);
+                      setModulo('ESTADISTICAS');
+                    }}
+                    refreshTrigger={refreshTrigger}
+                    onDatosActualizados={notificarCambioDatos}
+                    onAviso={mostrarAviso}
+                  />
+                )}
 
-              {modulo === 'CARGA' && (
-                <WizardCargaHecho
-                  catalogos={catalogos}
-                  coordenadasIniciales={coordenadasCarga}
-                  registroEditar={registroEditar}
-                  usuarioDependenciaId={usuario.dependencia_id}
-                  onGuardado={(creado) => {
-                    setRegistroEditar(null);
-                    setCoordenadasCarga(null);
-                    notificarCambioDatos();
-                    if (creado.latitud !== null && creado.longitud !== null) {
-                      setFocoMapa({ lat: creado.latitud, lng: creado.longitud, id: creado.id });
-                    }
-                    setModulo('MAPA');
-                  }}
-                  onCancelar={() => {
-                    setRegistroEditar(null);
-                    setCoordenadasCarga(null);
-                    setModulo('MAPA');
-                  }}
-                  onRecargarCatalogos={recargarCatalogos}
-                  onAviso={mostrarAviso}
-                />
-              )}
+                {modulo === 'CARGA' && (
+                  <WizardCargaHecho
+                    catalogos={catalogos}
+                    coordenadasIniciales={coordenadasCarga}
+                    registroEditar={registroEditar}
+                    usuarioDependenciaId={usuario.dependencia_id}
+                    onGuardado={(creado) => {
+                      setRegistroEditar(null);
+                      setCoordenadasCarga(null);
+                      notificarCambioDatos();
+                      if (creado.latitud !== null && creado.longitud !== null) {
+                        setFocoMapa({ lat: creado.latitud, lng: creado.longitud, id: creado.id });
+                      }
+                      setModulo('MAPA');
+                    }}
+                    onCancelar={() => {
+                      setRegistroEditar(null);
+                      setCoordenadasCarga(null);
+                      setModulo('MAPA');
+                    }}
+                    onRecargarCatalogos={recargarCatalogos}
+                    onAviso={mostrarAviso}
+                  />
+                )}
 
-              {modulo === 'LIBRO' && (
-                <LibroRegistroOperativo
-                  catalogos={catalogos}
-                  esAdmin={esAdmin}
-                  refreshTrigger={refreshTrigger}
-                  onAbrirDetalle={abrirDetallePorId}
-                  onEditarRegistro={abrirEdicionPorId}
-                  onVerEnMapa={(lat, lng, id) => {
-                    setFocoMapa({ lat, lng, id });
-                    setModulo('MAPA');
-                  }}
-                  onIrNuevoProcedimiento={() => irA('CARGA')}
-                />
-              )}
+                {modulo === 'LIBRO' && (
+                  <LibroRegistroOperativo
+                    catalogos={catalogos}
+                    esAdmin={esAdmin}
+                    refreshTrigger={refreshTrigger}
+                    onAbrirDetalle={abrirDetallePorId}
+                    onEditarRegistro={abrirEdicionPorId}
+                    onVerEnMapa={(lat, lng, id) => {
+                      setFocoMapa({ lat, lng, id });
+                      setModulo('MAPA');
+                    }}
+                    onIrNuevoProcedimiento={() => irA('CARGA')}
+                  />
+                )}
 
-              {modulo === 'ESTADISTICAS' && (
-                <MatrizEstadisticas
-                  catalogos={catalogos}
-                  refreshTrigger={refreshTrigger}
-                  filtrosIniciales={filtrosEstadisticaMapa}
-                />
-              )}
+                {modulo === 'ESTADISTICAS' && (
+                  <MatrizEstadisticas
+                    catalogos={catalogos}
+                    refreshTrigger={refreshTrigger}
+                    filtrosIniciales={filtrosEstadisticaMapa}
+                  />
+                )}
 
-              {modulo === 'CATALOGOS' && esAdmin && (
-                <AdministracionCatalogos
-                  catalogos={catalogos}
-                  tabInicial={tabCatalogos}
-                  onCatalogosActualizados={recargarCatalogos}
-                  onApiKeyActualizada={cargarInicial}
-                  onAviso={mostrarAviso}
-                />
-              )}
+                {modulo === 'CATALOGOS' && esAdmin && (
+                  <AdministracionCatalogos
+                    catalogos={catalogos}
+                    tabInicial={tabCatalogos}
+                    onCatalogosActualizados={recargarCatalogos}
+                    onApiKeyActualizada={cargarInicial}
+                    onAviso={mostrarAviso}
+                  />
+                )}
 
-              {modulo === 'USUARIOS' && esAdmin && (
-                <AdministracionUsuarios
-                  catalogos={catalogos}
-                  usuarioActualId={usuario.id}
-                  onApiKeyActualizada={cargarInicial}
-                  onSolicitudesActualizadas={() => refrescarSolicitudesClave('ADMIN')}
-                  onAviso={mostrarAviso}
-                />
-              )}
+                {modulo === 'USUARIOS' && esAdmin && (
+                  <AdministracionUsuarios
+                    catalogos={catalogos}
+                    usuarioActualId={usuario.id}
+                    onApiKeyActualizada={cargarInicial}
+                    onSolicitudesActualizadas={() => refrescarSolicitudesClave('ADMIN')}
+                    onAviso={mostrarAviso}
+                  />
+                )}
+              </Suspense>
             </PageTransition>
           )}
         </main>
         {!esMapa && modulo !== 'CARGA' && <InstitutionalFooter />}
+
+        {/* Barra de navegación inferior nativa para celulares */}
+        <nav className="mobile-bottom-nav" aria-label="Acceso rápido móvil">
+          {(
+            [
+              { id: 'MAPA' as ModuloActivo, corto: 'Mapa', icon: MapIcon },
+              { id: 'CARGA' as ModuloActivo, corto: 'Cargar', icon: FilePlus2 },
+              { id: 'LIBRO' as ModuloActivo, corto: 'Libro', icon: ClipboardList },
+              { id: 'ESTADISTICAS' as ModuloActivo, corto: 'Estadística', icon: BarChart3 },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const activo = modulo === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`mobile-nav-item${activo ? ' active' : ''}`}
+                aria-current={activo ? 'page' : undefined}
+                onClick={() => irA(item.id)}
+              >
+                {activo && (
+                  <motion.span
+                    layoutId="mobile-bottom-pill"
+                    className="mobile-nav-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  />
+                )}
+                <Icon size={19} aria-hidden="true" />
+                <span>{item.corto}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className={`mobile-nav-item${menuMovil ? ' active' : ''}`}
+            onClick={() => setMenuMovil(true)}
+            aria-label="Abrir menú completo"
+          >
+            <Menu size={19} aria-hidden="true" />
+            <span>Menú</span>
+          </button>
+        </nav>
       </div>
 
       {/* Ficha completa del registro */}

@@ -57,7 +57,21 @@ const ARG_BOUNDS = {
 };
 const TUCUMAN_VIEWBOX = '-66.18,-26.06,-64.48,-28.02';
 
-type CapaMapa = 'GOOGLE_HIBRIDO' | 'GOOGLE_SATELITE' | 'GOOGLE_CALLES' | 'OSM' | 'ESRI_SAT';
+type CapaMapa =
+  | 'GOOGLE_HIBRIDO'
+  | 'GOOGLE_SATELITE'
+  | 'GOOGLE_CALLES'
+  | 'GOOGLE_TERRENO'
+  | 'OSM'
+  | 'ESRI_SAT'
+  | 'ESRI_CALLES'
+  | 'ESRI_TOPO'
+  | 'OPEN_TOPO'
+  | 'CARTO_CLARO'
+  | 'CARTO_OSCURO';
+
+const CAPA_STORAGE_KEY = 'dgdrya_capa_mapa';
+const CAPA_POR_DEFECTO: CapaMapa = 'GOOGLE_HIBRIDO';
 type FlyoutActivo = 'BUSCAR_DIR' | 'FILTROS' | 'CAPAS' | 'REFERENCIA' | null;
 
 interface ResultadoNominatim {
@@ -108,13 +122,29 @@ const UNIDADES_REGIONALES: Array<{ id: string; label: string; color: string }> =
   { id: 'UNIDAD REGIONAL SUR', label: 'Sur', color: '#8B5CF6' },
 ];
 
-const CAPAS_MAPA: Array<{ id: CapaMapa; label: string }> = [
-  { id: 'GOOGLE_HIBRIDO', label: 'Google Híbrido' },
-  { id: 'GOOGLE_SATELITE', label: 'Google Satélite' },
-  { id: 'GOOGLE_CALLES', label: 'Google Calles' },
-  { id: 'OSM', label: 'OpenStreetMap' },
-  { id: 'ESRI_SAT', label: 'Esri Satelital' },
+const CAPAS_MAPA: Array<{ id: CapaMapa; label: string; grupo: 'Google Maps' | 'Mapas alternativos' }> = [
+  { id: 'GOOGLE_HIBRIDO', label: 'Google Híbrido (fijo)', grupo: 'Google Maps' },
+  { id: 'GOOGLE_SATELITE', label: 'Google Satélite', grupo: 'Google Maps' },
+  { id: 'GOOGLE_CALLES', label: 'Google Calles', grupo: 'Google Maps' },
+  { id: 'GOOGLE_TERRENO', label: 'Google Terreno', grupo: 'Google Maps' },
+  { id: 'OSM', label: 'OpenStreetMap', grupo: 'Mapas alternativos' },
+  { id: 'ESRI_SAT', label: 'Esri Satelital', grupo: 'Mapas alternativos' },
+  { id: 'ESRI_CALLES', label: 'Esri Calles', grupo: 'Mapas alternativos' },
+  { id: 'ESRI_TOPO', label: 'Esri Topográfico', grupo: 'Mapas alternativos' },
+  { id: 'OPEN_TOPO', label: 'OpenTopoMap (relieve)', grupo: 'Mapas alternativos' },
+  { id: 'CARTO_CLARO', label: 'Carto Claro', grupo: 'Mapas alternativos' },
+  { id: 'CARTO_OSCURO', label: 'Carto Oscuro', grupo: 'Mapas alternativos' },
 ];
+
+function leerCapaGuardada(): CapaMapa {
+  try {
+    const v = localStorage.getItem(CAPA_STORAGE_KEY) as CapaMapa | null;
+    if (v && CAPAS_MAPA.some((c) => c.id === v)) return v;
+  } catch {
+    // sin almacenamiento disponible
+  }
+  return CAPA_POR_DEFECTO;
+}
 
 const ESTADOS_FILTRO: Array<{ code: EstadoHecho; label: string }> = [
   { code: 'ACTIVO', label: 'Activo' },
@@ -230,7 +260,7 @@ export const MapaOperativo: React.FC<Props> = ({
   ]);
 
   // Capas y herramientas GIS
-  const [capaMapa, setCapaMapa] = useState<CapaMapa>('GOOGLE_HIBRIDO');
+  const [capaMapa, setCapaMapa] = useState<CapaMapa>(leerCapaGuardada);
   const [mostrarPines, setMostrarPines] = useState<boolean>(true);
   const [heatmapActivo, setHeatmapActivo] = useState<boolean>(false);
   const [mostrarJurisdicciones, setMostrarJurisdicciones] = useState<boolean>(true);
@@ -273,6 +303,8 @@ export const MapaOperativo: React.FC<Props> = ({
   const jurisdiccionesLayerRef = useRef<L.GeoJSON | null>(null);
   const medicionLayerRef = useRef<L.LayerGroup | null>(null);
   const tempPinRef = useRef<L.Marker | null>(null);
+  const markersByIdRef = useRef<Map<number, { marker: L.Marker; reg: ProcedimientoResumen }>>(new Map());
+  const prevSelectedPinIdRef = useRef<number | null>(null);
   const pinesAnimadosRef = useRef<ProcedimientoResumen[] | null>(null);
   const manejarClicRef = useRef<(lat: number, lng: number) => void>(() => {});
 
@@ -491,6 +523,34 @@ export const MapaOperativo: React.FC<Props> = ({
       OSM: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap',
+      }),
+      GOOGLE_TERRENO: L.tileLayer('https://{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}', {
+        maxZoom: 20,
+        subdomains: googleSubdomains,
+        attribution: '&copy; Google Maps (Terreno)',
+      }),
+      ESRI_CALLES: L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 19, attribution: '&copy; Esri World Street Map' }
+      ),
+      ESRI_TOPO: L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 19, attribution: '&copy; Esri World Topo Map' }
+      ),
+      OPEN_TOPO: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+        maxZoom: 17,
+        subdomains: 'abc',
+        attribution: '&copy; OpenTopoMap (CC-BY-SA)',
+      }),
+      CARTO_CLARO: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        maxZoom: 20,
+        subdomains: 'abcd',
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+      }),
+      CARTO_OSCURO: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        maxZoom: 20,
+        subdomains: 'abcd',
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
       }),
       ESRI_SAT: L.layerGroup([
         L.tileLayer(
@@ -712,7 +772,7 @@ export const MapaOperativo: React.FC<Props> = ({
     }
   }, [puntoActivo]);
 
-  // Renderizado de pines y Heatmap
+  // Renderizado de pines y Heatmap (sin reconstruir toda la capa al seleccionar un solo pin)
   useEffect(() => {
     const map = leafletMapRef.current;
     const markersGroup = markersLayerRef.current;
@@ -720,12 +780,14 @@ export const MapaOperativo: React.FC<Props> = ({
     if (!map || !markersGroup || !heatLayer) return;
 
     markersGroup.clearLayers();
+    markersByIdRef.current.clear();
 
     if (mostrarPines) {
       const animar = !reduce && pinesAnimadosRef.current !== registrosGeorreferenciados;
       pinesAnimadosRef.current = registrosGeorreferenciados;
 
       registrosGeorreferenciados.forEach((reg, idx) => {
+        const isSel = pinSeleccionadoPopup?.id === reg.id;
         const iconHtml = buildDelitoMarkerHtml({
           delitoNombre: reg.delito_nombre,
           tipificacionNombre: reg.tipificacion_nombre,
@@ -733,12 +795,12 @@ export const MapaOperativo: React.FC<Props> = ({
           colorPin: reg.color_pin,
           claseRegistro: reg.clase_registro,
           estadoHecho: reg.estado_hecho,
-          seleccionado: pinSeleccionadoPopup?.id === reg.id,
+          seleccionado: isSel,
         });
 
         const esHecho = reg.clase_registro === 'HECHO_DENUNCIADO';
         const divIcon = L.divIcon({
-          className: 'dgdrya-custom-pin',
+          className: `dgdrya-custom-pin${isSel ? ' is-selected-pin' : ''}`,
           html: animar ? `<div class="pin-in" style="--i:${idx}">${iconHtml}</div>` : iconHtml,
           iconSize: esHecho ? [34, 34] : [34, 40],
           iconAnchor: esHecho ? [17, 17] : [17, 38],
@@ -756,12 +818,15 @@ export const MapaOperativo: React.FC<Props> = ({
           }
           setPuntoActivo(null);
           setPinSeleccionadoPopup(reg);
-          map.panTo([reg.latitud!, reg.longitud!], { animate: true });
+          map.panTo([reg.latitud!, reg.longitud!], { animate: !reduce, duration: 0.35 });
         });
 
         markersGroup.addLayer(marker);
+        markersByIdRef.current.set(reg.id, { marker, reg });
       });
     }
+
+    prevSelectedPinIdRef.current = pinSeleccionadoPopup?.id ?? null;
 
     const heatPts = registrosGeorreferenciados.map((r) => ({
       lat: r.latitud!,
@@ -775,7 +840,43 @@ export const MapaOperativo: React.FC<Props> = ({
     } else if (map.hasLayer(heatLayer)) {
       map.removeLayer(heatLayer);
     }
-  }, [registrosGeorreferenciados, mostrarPines, heatmapActivo, pinSeleccionadoPopup, reduce]);
+  }, [registrosGeorreferenciados, mostrarPines, heatmapActivo, reduce]);
+
+  // Actualizar únicamente el pin seleccionado/deseleccionado (fluidez inmediata en móvil)
+  useEffect(() => {
+    const newId = pinSeleccionadoPopup?.id ?? null;
+    const oldId = prevSelectedPinIdRef.current;
+    if (newId === oldId) return;
+
+    const updateOne = (id: number | null, sel: boolean) => {
+      if (id === null) return;
+      const entry = markersByIdRef.current.get(id);
+      if (!entry) return;
+      const { marker, reg } = entry;
+      const iconHtml = buildDelitoMarkerHtml({
+        delitoNombre: reg.delito_nombre,
+        tipificacionNombre: reg.tipificacion_nombre,
+        modusNombre: reg.modus_operandi_nombre,
+        colorPin: reg.color_pin,
+        claseRegistro: reg.clase_registro,
+        estadoHecho: reg.estado_hecho,
+        seleccionado: sel,
+      });
+      const esHecho = reg.clase_registro === 'HECHO_DENUNCIADO';
+      marker.setIcon(
+        L.divIcon({
+          className: `dgdrya-custom-pin${sel ? ' is-selected-pin' : ''}`,
+          html: sel && !reduce ? `<div class="pin-pop-active">${iconHtml}</div>` : iconHtml,
+          iconSize: esHecho ? [34, 34] : [34, 40],
+          iconAnchor: esHecho ? [17, 17] : [17, 38],
+        })
+      );
+    };
+
+    updateOne(oldId, false);
+    updateOne(newId, true);
+    prevSelectedPinIdRef.current = newId;
+  }, [pinSeleccionadoPopup?.id, reduce]);
 
   // Redimensionar mapa cuando se abre/cierra o amplía la Tabla de Atributos
   useEffect(() => {
@@ -788,13 +889,17 @@ export const MapaOperativo: React.FC<Props> = ({
   // Foco externo (ej. luego de guardar un hecho nuevo o desde el Libro)
   useEffect(() => {
     if (!focoMapa || !esCoordValidaArgentina(focoMapa.lat, focoMapa.lng)) return;
-    leafletMapRef.current?.setView([focoMapa.lat, focoMapa.lng], 14, { animate: true });
+    if (reduce) {
+      leafletMapRef.current?.setView([focoMapa.lat, focoMapa.lng], 14, { animate: false });
+    } else {
+      leafletMapRef.current?.flyTo([focoMapa.lat, focoMapa.lng], 14, { duration: 0.65 });
+    }
     if (focoMapa.id) {
       const target = registros.find((r) => r.id === focoMapa.id);
       if (target) setPinSeleccionadoPopup(target);
     }
     onLimpiarFocoMapa();
-  }, [focoMapa, registros]);
+  }, [focoMapa, registros, reduce]);
 
   // Buscador de direcciones Nominatim
   const ejecutarBusquedaDireccion = async (e: React.FormEvent) => {
@@ -1008,8 +1113,15 @@ export const MapaOperativo: React.FC<Props> = ({
             style={{ cursor: modoMedir ? 'crosshair' : undefined }}
           />
 
-          {/* DOCK FLOTANTE MODERNO Y LIMPIO (SIN SEGUNDA BARRA VERDE RECARGADA) */}
-          <div className="map-dock" role="toolbar" aria-label="Herramientas del mapa operativo">
+          {/* DOCK FLOTANTE MODERNO Y ANIMADO */}
+          <motion.div
+            className="map-dock"
+            role="toolbar"
+            aria-label="Herramientas del mapa operativo"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: easeOut }}
+          >
             <button
               type="button"
               className={`map-dock-btn${flyout === 'BUSCAR_DIR' ? ' active' : ''}`}
@@ -1106,7 +1218,7 @@ export const MapaOperativo: React.FC<Props> = ({
               <PlusCircle size={15} aria-hidden="true" />
               <span>Agregar hecho</span>
             </button>
-          </div>
+          </motion.div>
 
           {/* FLYOUT 1: BUSCADOR DE DIRECCIÓN / PARAJE */}
           <AnimatePresence>
@@ -1551,16 +1663,34 @@ export const MapaOperativo: React.FC<Props> = ({
           </AnimatePresence>
 
           {/* WIDGET COMPACTO Y MODERNO SUPERIOR DERECHO */}
-          <div className="map-topright-modern" aria-label="Mapa base, medición y escala">
+          <motion.div
+            className="map-topright-modern"
+            aria-label="Mapa base, medición y escala"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.05, ease: easeOut }}
+          >
             <select
               aria-label="Mapa base"
               value={capaMapa}
-              onChange={(e) => setCapaMapa(e.target.value as CapaMapa)}
+              onChange={(e) => {
+                const nueva = e.target.value as CapaMapa;
+                setCapaMapa(nueva);
+                try {
+                  localStorage.setItem(CAPA_STORAGE_KEY, nueva);
+                } catch {
+                  // sin almacenamiento disponible
+                }
+              }}
             >
-              {CAPAS_MAPA.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
+              {(['Google Maps', 'Mapas alternativos'] as const).map((grupo) => (
+                <optgroup key={grupo} label={grupo}>
+                  {CAPAS_MAPA.filter((c) => c.grupo === grupo).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
 
@@ -1587,7 +1717,11 @@ export const MapaOperativo: React.FC<Props> = ({
             <button
               type="button"
               className="btn ghost icon sm"
-              onClick={() => leafletMapRef.current?.setView(TUCUMAN_CENTER, TUCUMAN_ZOOM, { animate: true })}
+              onClick={() =>
+                reduce
+                  ? leafletMapRef.current?.setView(TUCUMAN_CENTER, TUCUMAN_ZOOM, { animate: false })
+                  : leafletMapRef.current?.flyTo(TUCUMAN_CENTER, TUCUMAN_ZOOM, { duration: 0.6 })
+              }
               title="Centrar toda la provincia de Tucumán"
               aria-label="Centrar Tucumán"
             >
@@ -1597,7 +1731,7 @@ export const MapaOperativo: React.FC<Props> = ({
             <span className="map-scale-pill" title="Escala cartográfica aproximada">
               1 : {escalaDenominador.toLocaleString('es-AR')}
             </span>
-          </div>
+          </motion.div>
 
           {/* ROSA DE LOS VIENTOS CARTOGRÁFICA */}
           <div className="gis-compass" aria-hidden="true">
