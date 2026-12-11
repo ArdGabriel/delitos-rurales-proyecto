@@ -279,7 +279,7 @@ namespace DgdryaDesktop
         {
             try
             {
-                string icoPath = Path.Combine(baseDir, "dgdrya.ico");
+                string icoPath = Path.Combine(baseDir, "dgdrya-hd.ico");
                 if (File.Exists(icoPath)) return new Icon(icoPath);
                 return Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             }

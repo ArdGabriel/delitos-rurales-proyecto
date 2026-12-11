@@ -518,7 +518,7 @@ namespace DgdryaSetup
             }
 
             string exePath = Path.Combine(targetDir, "DGDRyA.exe");
-            string icoPath = Path.Combine(targetDir, "dgdrya.ico");
+            string icoPath = Path.Combine(targetDir, "dgdrya-hd.ico");
             string uninstallerPath = Path.Combine(targetDir, "Desinstalar_DGDRyA.exe");
 
             if (createDesktopShortcut)

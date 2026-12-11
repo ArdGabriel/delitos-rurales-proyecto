@@ -29,7 +29,6 @@ import {
   User,
 } from 'lucide-react';
 import { api, UsuarioSesion } from '../services/api';
-import { InstitutionalFooter } from './InstitutionalFooter';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { easeOut, Morph } from './Motion';
 
@@ -52,7 +51,7 @@ const PILARES = [
   {
     icon: BarChart3,
     titulo: 'Centro Estadístico',
-    detalle: 'Cuadros dinámicos e Informes Ejecutivos PDF',
+    detalle: 'Cuadros dinámicos e informes en PDF',
   },
 ];
 
@@ -313,9 +312,9 @@ export const Login: React.FC<Props> = ({ aviso, onIngreso }) => {
                   whileHover={reduce ? undefined : { y: -4, transition: { duration: 0.18 } }}
                 >
                   <span className="login-pillar-icon" aria-hidden="true">
-                    <Icon size={17} />
+                    <Icon size={18} />
                   </span>
-                  <div>
+                  <div className="login-pillar-copy">
                     <strong>{p.titulo}</strong>
                     <span>{p.detalle}</span>
                   </div>
@@ -693,10 +692,14 @@ export const Login: React.FC<Props> = ({ aviso, onIngreso }) => {
                 </motion.form>
               )}
             </AnimatePresence>
+
+            <div className="login-side-credit">
+              <span>Dirección General de Delitos Rurales y Ambientales · Policía de Tucumán</span>
+              <small>Sistema Oficial de Registro Operativo · © {new Date().getFullYear()}</small>
+            </div>
           </motion.div>
         </section>
       </main>
-      <InstitutionalFooter />
     </div>
   );
 };

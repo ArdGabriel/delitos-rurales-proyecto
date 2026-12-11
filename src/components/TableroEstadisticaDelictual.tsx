@@ -1195,7 +1195,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
     /* CABECERA EJECUTIVA INSTITUCIONAL MODERNA */
     .hero-banner { background: linear-gradient(135deg, #0B2419 0%, #14532D 100%); color: #FFFFFF; border-radius: 12px; padding: 16px 18px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 16px; position: relative; overflow: hidden; }
     .hero-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
-    .hero-left img { width: 58px; height: 58px; object-fit: contain; background: rgba(255,255,255,0.08); padding: 5px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.18); flex-shrink: 0; }
+    .hero-left img { width: 62px; height: 62px; object-fit: contain; background: transparent; padding: 0; border-radius: 50%; border: 0; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.34)); flex-shrink: 0; }
     .hero-kicker { display: inline-block; font-size: 8.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; background: rgba(22, 163, 74, 0.35); border: 1px solid rgba(134, 239, 172, 0.4); color: #DCFCE7; padding: 2px 8px; border-radius: 999px; margin-bottom: 4px; }
     .hero-left h1 { margin: 0; font-size: 15.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; color: #FFFFFF; }
     .hero-left p { margin: 3px 0 0; font-size: 9.5px; color: #BBF7D0; }

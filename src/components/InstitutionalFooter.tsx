@@ -10,8 +10,8 @@ export const InstitutionalFooter: React.FC = () => (
           e.currentTarget.src = '/escudo-dgdrya.png';
         }}
         alt=""
-        width={40}
-        height={40}
+        width={46}
+        height={46}
       />
       <div>
         <strong>Dirección General de Delitos Rurales y Ambientales</strong>

@@ -92,7 +92,7 @@ async function main() {
     path.join(PAYLOAD_DIR, 'app', 'schema.sqlite.sql')
   );
   copyDirRecursive(path.join(ROOT, 'dist'), path.join(PAYLOAD_DIR, 'app', 'dist'));
-  fs.copyFileSync(icoPath, path.join(PAYLOAD_DIR, 'dgdrya.ico'));
+  fs.copyFileSync(icoPath, path.join(PAYLOAD_DIR, 'dgdrya-hd.ico'));
 
   // Instantánea limpia y compacta (VACUUM INTO) de la base actual como semilla opcional
   const currentDbPath = path.join(ROOT, 'data', 'dgdrya.sqlite');
