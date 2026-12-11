@@ -57,21 +57,9 @@ const ARG_BOUNDS = {
 };
 const TUCUMAN_VIEWBOX = '-66.18,-26.06,-64.48,-28.02';
 
-type CapaMapa =
-  | 'GOOGLE_HIBRIDO'
-  | 'GOOGLE_SATELITE'
-  | 'GOOGLE_CALLES'
-  | 'GOOGLE_TERRENO'
-  | 'OSM'
-  | 'ESRI_SAT'
-  | 'ESRI_CALLES'
-  | 'ESRI_TOPO'
-  | 'OPEN_TOPO'
-  | 'CARTO_CLARO'
-  | 'CARTO_OSCURO';
+type CapaMapa = 'GOOGLE_CALLES' | 'GOOGLE_HIBRIDO' | 'GOOGLE_SATELITE' | 'GOOGLE_TERRENO' | 'OSM' | 'ESRI_SAT';
 
-const CAPA_STORAGE_KEY = 'dgdrya_capa_mapa';
-const CAPA_POR_DEFECTO: CapaMapa = 'GOOGLE_HIBRIDO';
+const CAPA_POR_DEFECTO: CapaMapa = 'GOOGLE_CALLES';
 type FlyoutActivo = 'BUSCAR_DIR' | 'FILTROS' | 'CAPAS' | 'REFERENCIA' | null;
 
 interface ResultadoNominatim {
@@ -123,28 +111,13 @@ const UNIDADES_REGIONALES: Array<{ id: string; label: string; color: string }> =
 ];
 
 const CAPAS_MAPA: Array<{ id: CapaMapa; label: string; grupo: 'Google Maps' | 'Mapas alternativos' }> = [
-  { id: 'GOOGLE_HIBRIDO', label: 'Google Híbrido (fijo)', grupo: 'Google Maps' },
+  { id: 'GOOGLE_CALLES', label: 'Google Calles (fijo)', grupo: 'Google Maps' },
+  { id: 'GOOGLE_HIBRIDO', label: 'Google Híbrido', grupo: 'Google Maps' },
   { id: 'GOOGLE_SATELITE', label: 'Google Satélite', grupo: 'Google Maps' },
-  { id: 'GOOGLE_CALLES', label: 'Google Calles', grupo: 'Google Maps' },
   { id: 'GOOGLE_TERRENO', label: 'Google Terreno', grupo: 'Google Maps' },
   { id: 'OSM', label: 'OpenStreetMap', grupo: 'Mapas alternativos' },
   { id: 'ESRI_SAT', label: 'Esri Satelital', grupo: 'Mapas alternativos' },
-  { id: 'ESRI_CALLES', label: 'Esri Calles', grupo: 'Mapas alternativos' },
-  { id: 'ESRI_TOPO', label: 'Esri Topográfico', grupo: 'Mapas alternativos' },
-  { id: 'OPEN_TOPO', label: 'OpenTopoMap (relieve)', grupo: 'Mapas alternativos' },
-  { id: 'CARTO_CLARO', label: 'Carto Claro', grupo: 'Mapas alternativos' },
-  { id: 'CARTO_OSCURO', label: 'Carto Oscuro', grupo: 'Mapas alternativos' },
 ];
-
-function leerCapaGuardada(): CapaMapa {
-  try {
-    const v = localStorage.getItem(CAPA_STORAGE_KEY) as CapaMapa | null;
-    if (v && CAPAS_MAPA.some((c) => c.id === v)) return v;
-  } catch {
-    // sin almacenamiento disponible
-  }
-  return CAPA_POR_DEFECTO;
-}
 
 const ESTADOS_FILTRO: Array<{ code: EstadoHecho; label: string }> = [
   { code: 'ACTIVO', label: 'Activo' },
@@ -260,7 +233,7 @@ export const MapaOperativo: React.FC<Props> = ({
   ]);
 
   // Capas y herramientas GIS
-  const [capaMapa, setCapaMapa] = useState<CapaMapa>(leerCapaGuardada);
+  const [capaMapa, setCapaMapa] = useState<CapaMapa>(CAPA_POR_DEFECTO);
   const [mostrarPines, setMostrarPines] = useState<boolean>(true);
   const [heatmapActivo, setHeatmapActivo] = useState<boolean>(false);
   const [mostrarJurisdicciones, setMostrarJurisdicciones] = useState<boolean>(true);
@@ -528,29 +501,6 @@ export const MapaOperativo: React.FC<Props> = ({
         maxZoom: 20,
         subdomains: googleSubdomains,
         attribution: '&copy; Google Maps (Terreno)',
-      }),
-      ESRI_CALLES: L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 19, attribution: '&copy; Esri World Street Map' }
-      ),
-      ESRI_TOPO: L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 19, attribution: '&copy; Esri World Topo Map' }
-      ),
-      OPEN_TOPO: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
-        maxZoom: 17,
-        subdomains: 'abc',
-        attribution: '&copy; OpenTopoMap (CC-BY-SA)',
-      }),
-      CARTO_CLARO: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        maxZoom: 20,
-        subdomains: 'abcd',
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-      }),
-      CARTO_OSCURO: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        maxZoom: 20,
-        subdomains: 'abcd',
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
       }),
       ESRI_SAT: L.layerGroup([
         L.tileLayer(
@@ -1673,15 +1623,7 @@ export const MapaOperativo: React.FC<Props> = ({
             <select
               aria-label="Mapa base"
               value={capaMapa}
-              onChange={(e) => {
-                const nueva = e.target.value as CapaMapa;
-                setCapaMapa(nueva);
-                try {
-                  localStorage.setItem(CAPA_STORAGE_KEY, nueva);
-                } catch {
-                  // sin almacenamiento disponible
-                }
-              }}
+              onChange={(e) => setCapaMapa(e.target.value as CapaMapa)}
             >
               {(['Google Maps', 'Mapas alternativos'] as const).map((grupo) => (
                 <optgroup key={grupo} label={grupo}>

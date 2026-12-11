@@ -60,7 +60,7 @@ export const SelectorMapaUbicacion: React.FC<Props> = ({
   altura = 380,
   onChange,
 }) => {
-  const [capa, setCapa] = useState<CapaPicker>('HIBRIDO');
+  const [capa, setCapa] = useState<CapaPicker>('CALLES');
   const [busqueda, setBusqueda] = useState('');
   const [buscando, setBuscando] = useState(false);
   const [resultados, setResultados] = useState<ResultadoNominatim[]>([]);
@@ -137,7 +137,7 @@ export const SelectorMapaUbicacion: React.FC<Props> = ({
       }),
     };
 
-    capas.HIBRIDO.addTo(map);
+    capas.CALLES.addTo(map);
 
     // Polígonos suaves de referencia de Comisarías
     cargarJurisdiccionesGeoJson()
