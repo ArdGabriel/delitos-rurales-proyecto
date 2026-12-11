@@ -34,11 +34,28 @@ catalogosRouter.get('/', (_req, res) => {
       .all() as Array<{ id: number; nombre: string; color_pin: string; icono: string; activo: number }>;
 
     const jurisdicciones = db
-      .prepare('SELECT id, nombre, latitud, longitud, activo FROM cat_jurisdicciones WHERE activo = 1 ORDER BY nombre ASC')
+      .prepare(
+        `
+        SELECT id, nombre, unidad_regional, latitud, longitud, activo
+        FROM cat_jurisdicciones
+        WHERE activo = 1
+        ORDER BY
+          CASE unidad_regional
+            WHEN 'UNIDAD REGIONAL CAPITAL' THEN 1
+            WHEN 'UNIDAD REGIONAL NORTE' THEN 2
+            WHEN 'UNIDAD REGIONAL SUR' THEN 3
+            WHEN 'UNIDAD REGIONAL OESTE' THEN 4
+            WHEN 'UNIDAD REGIONAL ESTE' THEN 5
+            ELSE 6
+          END ASC,
+          nombre ASC
+      `
+      )
       .all()
       .map((j: any) => ({
         id: Number(j.id),
         nombre: j.nombre,
+        unidad_regional: j.unidad_regional || null,
         latitud: j.latitud !== null ? Number(j.latitud) : null,
         longitud: j.longitud !== null ? Number(j.longitud) : null,
         activo: Boolean(j.activo),

@@ -29,7 +29,9 @@ import {
 import {
   CatalogosPayload,
   EstadoHecho,
+  etiquetaRegional,
   ProcedimientoResumen,
+  UNIDADES_REGIONALES_TUCUMAN,
 } from '../types/domain';
 import { api } from '../services/api';
 import {
@@ -102,13 +104,11 @@ const FILTROS_VACIOS: FiltrosAplicados = {
   claseRegistro: '',
 };
 
-const UNIDADES_REGIONALES: Array<{ id: string; label: string; color: string }> = [
-  { id: 'UNIDAD REGIONAL NORTE', label: 'Norte', color: '#0EA5E9' },
-  { id: 'UNIDAD REGIONAL CAPITAL', label: 'Capital', color: '#E11D48' },
-  { id: 'UNIDAD REGIONAL ESTE', label: 'Este', color: '#10B981' },
-  { id: 'UNIDAD REGIONAL OESTE', label: 'Oeste', color: '#F59E0B' },
-  { id: 'UNIDAD REGIONAL SUR', label: 'Sur', color: '#8B5CF6' },
-];
+const UNIDADES_REGIONALES = UNIDADES_REGIONALES_TUCUMAN.map((u) => ({
+  id: u.codigo,
+  label: u.etiqueta,
+  color: u.color,
+}));
 
 const CAPAS_MAPA: Array<{ id: CapaMapa; label: string; grupo: 'Google Maps' | 'Mapas alternativos' }> = [
   { id: 'GOOGLE_CALLES', label: 'Google Calles (fijo)', grupo: 'Google Maps' },
@@ -299,25 +299,15 @@ export const MapaOperativo: React.FC<Props> = ({
       .sort((a, b) => a.localeCompare(b, 'es'));
   }, [jurisdiccionesGeo, borradorFiltros.regional, busquedaComisaria]);
 
-  // Resolver IDs de jurisdicción para enviar a la API según Comisarías o Regional activa
+  // Resolver IDs de jurisdicción cuando se filtran comisarías específicas
   const jurisdiccionIdsActivos = useMemo(() => {
-    const nombresObjetivo: string[] = [];
-    if (filtrosActivos.comisariasNombres.length > 0) {
-      nombresObjetivo.push(...filtrosActivos.comisariasNombres);
-    } else if (filtrosActivos.regional && jurisdiccionesGeo) {
-      for (const f of jurisdiccionesGeo.features) {
-        if (f.properties.unidad_regional === filtrosActivos.regional) {
-          nombresObjetivo.push(f.properties.nombre);
-        }
-      }
-    }
-    if (nombresObjetivo.length === 0) return '';
-    const setUpper = new Set(nombresObjetivo.map((n) => n.trim().toUpperCase()));
+    if (filtrosActivos.comisariasNombres.length === 0) return '';
+    const setUpper = new Set(filtrosActivos.comisariasNombres.map((n) => n.trim().toUpperCase()));
     const ids = catalogos.jurisdicciones
       .filter((j) => setUpper.has(j.nombre.trim().toUpperCase()))
       .map((j) => j.id);
     return ids.join(',');
-  }, [filtrosActivos.comisariasNombres, filtrosActivos.regional, jurisdiccionesGeo, catalogos.jurisdicciones]);
+  }, [filtrosActivos.comisariasNombres, catalogos.jurisdicciones]);
 
   // Cantidad de filtros activos para mostrar en el badge azul "Filtros [N]"
   const cantidadFiltrosActivos = useMemo(() => {
@@ -340,11 +330,7 @@ export const MapaOperativo: React.FC<Props> = ({
   const cargarRegistrosMapa = async () => {
     setCargando(true);
     try {
-      const siRegionalSinIds =
-        (filtrosActivos.comisariasNombres.length > 0 || Boolean(filtrosActivos.regional)) &&
-        !jurisdiccionIdsActivos;
-
-      if (siRegionalSinIds) {
+      if (filtrosActivos.comisariasNombres.length > 0 && !jurisdiccionIdsActivos) {
         setRegistros([]);
         return;
       }
@@ -356,6 +342,7 @@ export const MapaOperativo: React.FC<Props> = ({
         delito_id: filtrosActivos.delitoId || undefined,
         lugar_hecho_id: filtrosActivos.lugarHechoId || undefined,
         elemento_sustraido: filtrosActivos.elementoSustraido || undefined,
+        unidad_regional: filtrosActivos.regional || undefined,
         jurisdiccion_ids: jurisdiccionIdsActivos || undefined,
         clase_registro: filtrosActivos.claseRegistro || undefined,
         estado_hecho: estadosSeleccionados.length > 0 ? estadosSeleccionados.join(',') : 'NINGUNO',
@@ -415,6 +402,18 @@ export const MapaOperativo: React.FC<Props> = ({
     setMostrarJurisdicciones(true);
     enfocarZonaFiltrada(borradorFiltros);
     setFlyout(null);
+  };
+
+  const cambiarRegionalRapida = (nuevaRegional: string) => {
+    const actualizado: FiltrosAplicados = {
+      ...filtrosActivos,
+      regional: nuevaRegional,
+      comisariasNombres: [],
+    };
+    setBorradorFiltros(actualizado);
+    setFiltrosActivos(actualizado);
+    setMostrarJurisdicciones(true);
+    enfocarZonaFiltrada(actualizado);
   };
 
   const limpiarTodosLosFiltros = () => {
@@ -625,8 +624,9 @@ export const MapaOperativo: React.FC<Props> = ({
       onEachFeature: (feature: any, polyLayer: L.Layer) => {
         const nombre = feature?.properties?.nombre || 'Jurisdicción';
         const ur = feature?.properties?.unidad_regional || '';
+        const urLabel = etiquetaRegional(ur) || ur;
         (polyLayer as any).bindTooltip(
-          `<strong>${nombre}</strong><br/><span style="font-size:11px;opacity:0.85">${ur}</span>`,
+          `<strong>${nombre}</strong><br/><span style="font-size:11px;opacity:0.88">${urLabel}</span>`,
           { sticky: true, direction: 'top', opacity: 0.95 }
         );
         polyLayer.on('mouseover', () => {
@@ -1024,6 +1024,7 @@ export const MapaOperativo: React.FC<Props> = ({
         r.tipificacion_nombre,
         r.modus_operandi_nombre,
         r.jurisdiccion_nombre,
+        etiquetaRegional(r.unidad_regional),
         r.dependencia_nombre,
         r.direccion_hecho,
         r.localidad_paraje,
@@ -1036,7 +1037,7 @@ export const MapaOperativo: React.FC<Props> = ({
   const descripcionAlcance = useMemo(() => {
     const partes: string[] = [];
     if (filtrosActivos.regional) {
-      partes.push(filtrosActivos.regional.replace('UNIDAD REGIONAL ', 'UR '));
+      partes.push(etiquetaRegional(filtrosActivos.regional));
     }
     if (filtrosActivos.comisariasNombres.length === 1) {
       partes.push(filtrosActivos.comisariasNombres[0]);
@@ -1096,6 +1097,35 @@ export const MapaOperativo: React.FC<Props> = ({
               )}
             </button>
 
+            <select
+              aria-label="Filtrar por Regional"
+              title="Filtro rápido por Unidad Regional"
+              value={filtrosActivos.regional}
+              onChange={(e) => cambiarRegionalRapida(e.target.value)}
+              style={{
+                height: 34,
+                minHeight: 34,
+                padding: '0 28px 0 10px',
+                borderRadius: 9,
+                fontSize: '0.79rem',
+                fontWeight: 600,
+                border: filtrosActivos.regional
+                  ? '1.5px solid var(--accent)'
+                  : '1px solid var(--line-strong)',
+                background: filtrosActivos.regional ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                color: 'var(--text-1)',
+                width: 'auto',
+                cursor: 'pointer',
+              }}
+            >
+              <option value="">Todas las Regionales</option>
+              {UNIDADES_REGIONALES.map((ur) => (
+                <option key={ur.id} value={ur.id}>
+                  {ur.label}
+                </option>
+              ))}
+            </select>
+
             {cantidadFiltrosActivos > 0 && (
               <button
                 type="button"
@@ -1136,6 +1166,7 @@ export const MapaOperativo: React.FC<Props> = ({
                   fechaDesde: filtrosActivos.fechaDesde || undefined,
                   fechaHasta: filtrosActivos.fechaHasta || undefined,
                   dependenciaId: filtrosActivos.dependenciaId || undefined,
+                  unidadRegional: filtrosActivos.regional || undefined,
                   jurisdiccionIds: jurisdiccionIdsActivos || undefined,
                   delitoId: filtrosActivos.delitoId || undefined,
                   claseRegistro: filtrosActivos.claseRegistro || undefined,
@@ -1731,7 +1762,7 @@ export const MapaOperativo: React.FC<Props> = ({
                       <ShieldCheck size={12} aria-hidden="true" />
                       {puntoActivo.jurisdiccionNombre}
                       {puntoActivo.unidadRegional
-                        ? ` · ${puntoActivo.unidadRegional.replace('UNIDAD REGIONAL ', 'UR ')}`
+                        ? ` · ${etiquetaRegional(puntoActivo.unidadRegional)}`
                         : ''}
                     </span>
                   )}
@@ -1827,7 +1858,10 @@ export const MapaOperativo: React.FC<Props> = ({
                     {pin.jurisdiccion_nombre && (
                       <>
                         <dt>Jurisdicción</dt>
-                        <dd>{pin.jurisdiccion_nombre}</dd>
+                        <dd>
+                          {pin.jurisdiccion_nombre}
+                          {pin.unidad_regional ? ` (${etiquetaRegional(pin.unidad_regional)})` : ''}
+                        </dd>
                       </>
                     )}
                     <dt>Dependencia</dt>
@@ -1976,7 +2010,7 @@ export const MapaOperativo: React.FC<Props> = ({
                         <th>Fecha</th>
                         <th>Tipificación / Delito</th>
                         <th>Modus operandi</th>
-                        <th>Jurisdicción</th>
+                        <th>Jurisdicción / Regional</th>
                         <th>Dependencia</th>
                         <th>Dirección / Paraje</th>
                         <th>Estado</th>
@@ -2020,7 +2054,12 @@ export const MapaOperativo: React.FC<Props> = ({
                               </div>
                             </td>
                             <td>{r.modus_operandi_nombre || '—'}</td>
-                            <td>{r.jurisdiccion_nombre || '—'}</td>
+                            <td>
+                              <span className="cell-strong">{r.jurisdiccion_nombre || '—'}</span>
+                              {r.unidad_regional && (
+                                <span className="cell-secondary">{etiquetaRegional(r.unidad_regional)}</span>
+                              )}
+                            </td>
                             <td>{r.dependencia_nombre || '—'}</td>
                             <td>{r.direccion_hecho || r.localidad_paraje || '—'}</td>
                             <td>

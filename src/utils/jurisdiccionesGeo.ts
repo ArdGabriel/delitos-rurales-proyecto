@@ -117,6 +117,6 @@ export function detectarJurisdiccionExacta(
   return {
     id: fallbackId,
     nombre: match ? match.nombre : null,
-    unidadRegional: null,
+    unidadRegional: match?.unidad_regional || null,
   };
 }

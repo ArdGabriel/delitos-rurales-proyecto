@@ -17,7 +17,7 @@ import {
   Compass,
   ShieldAlert,
 } from 'lucide-react';
-import { EstadoHecho, ProcedimientoDetalle } from '../types/domain';
+import { EstadoHecho, etiquetaRegional, ProcedimientoDetalle } from '../types/domain';
 import { ESTADO_BADGE_STYLES, formatFechaHoraAR, formatNumberAR } from '../utils/formatters';
 import { Modal, Morph } from './Motion';
 
@@ -129,8 +129,11 @@ export const ModalDetalleProcedimiento: React.FC<Props> = ({
           </div>
           {detalle.jurisdiccion_nombre && (
             <div>
-              <dt>Jurisdicción</dt>
-              <dd>{detalle.jurisdiccion_nombre}</dd>
+              <dt>Jurisdicción / Regional</dt>
+              <dd>
+                {detalle.jurisdiccion_nombre}
+                {detalle.unidad_regional ? ` · ${etiquetaRegional(detalle.unidad_regional)}` : ''}
+              </dd>
             </div>
           )}
           {(detalle.lugar_hecho_nombre || detalle.detalle_lugar_nombre) && (

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Eye,
@@ -13,7 +13,12 @@ import {
   FileText,
   Trash2,
 } from 'lucide-react';
-import { CatalogosPayload, ProcedimientoResumen } from '../types/domain';
+import {
+  CatalogosPayload,
+  etiquetaRegional,
+  ProcedimientoResumen,
+  UNIDADES_REGIONALES_TUCUMAN,
+} from '../types/domain';
 import { api } from '../services/api';
 import { ESTADO_BADGE_STYLES, formatFechaHoraAR } from '../utils/formatters';
 import { DelitoIconSvg } from '../utils/delitoIcons';
@@ -50,6 +55,8 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
 }) => {
   const [busqueda, setBusqueda] = useState('');
   const [claseFiltro, setClaseFiltro] = useState('');
+  const [unidadRegional, setUnidadRegional] = useState('');
+  const [jurisdiccionId, setJurisdiccionId] = useState('');
   const [dependenciaId, setDependenciaId] = useState('');
   const [estadoFiltro, setEstadoFiltro] = useState('');
   const [registros, setRegistros] = useState<ProcedimientoResumen[] | null>(null);
@@ -79,6 +86,8 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
       const data = await api.listarProcedimientos({
         q: busqueda || undefined,
         clase_registro: claseFiltro || undefined,
+        unidad_regional: unidadRegional || undefined,
+        jurisdiccion_id: jurisdiccionId || undefined,
         dependencia_id: dependenciaId || undefined,
         estado_hecho: estadoFiltro || undefined,
       });
@@ -93,12 +102,24 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
   useEffect(() => {
     const t = setTimeout(cargarListado, 180);
     return () => clearTimeout(t);
-  }, [busqueda, claseFiltro, dependenciaId, estadoFiltro, refreshTrigger]);
+  }, [busqueda, claseFiltro, unidadRegional, jurisdiccionId, dependenciaId, estadoFiltro, refreshTrigger]);
 
-  const hayFiltros = Boolean(busqueda || claseFiltro || dependenciaId || estadoFiltro);
+  const jurisdiccionesFiltradas = useMemo(
+    () =>
+      catalogos.jurisdicciones.filter(
+        (j) => !unidadRegional || j.unidad_regional === unidadRegional
+      ),
+    [catalogos.jurisdicciones, unidadRegional]
+  );
+
+  const hayFiltros = Boolean(
+    busqueda || claseFiltro || unidadRegional || jurisdiccionId || dependenciaId || estadoFiltro
+  );
   const limpiar = () => {
     setBusqueda('');
     setClaseFiltro('');
+    setUnidadRegional('');
+    setJurisdiccionId('');
     setDependenciaId('');
     setEstadoFiltro('');
   };
@@ -138,6 +159,48 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
               <option value="">Todas</option>
               <option value="PROCEDIMIENTO">Procedimientos</option>
               <option value="HECHO_DENUNCIADO">Hechos denunciados</option>
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Regional</span>
+            <select
+              value={unidadRegional}
+              onChange={(e) => {
+                setUnidadRegional(e.target.value);
+                setJurisdiccionId('');
+              }}
+            >
+              <option value="">Todas las Regionales</option>
+              {UNIDADES_REGIONALES_TUCUMAN.map((u) => (
+                <option key={u.codigo} value={u.codigo}>
+                  {u.etiqueta}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Comisaría</span>
+            <select value={jurisdiccionId} onChange={(e) => setJurisdiccionId(e.target.value)}>
+              <option value="">Todas las comisarías</option>
+              {unidadRegional
+                ? jurisdiccionesFiltradas.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.nombre}
+                    </option>
+                  ))
+                : UNIDADES_REGIONALES_TUCUMAN.map((u) => {
+                    const grupo = catalogos.jurisdicciones.filter((j) => j.unidad_regional === u.codigo);
+                    if (grupo.length === 0) return null;
+                    return (
+                      <optgroup key={u.codigo} label={u.etiqueta}>
+                        {grupo.map((j) => (
+                          <option key={j.id} value={j.id}>
+                            {j.nombre}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
             </select>
           </label>
           <label className="field">
@@ -261,6 +324,7 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
                             <span className="cell-secondary">
                               {r.direccion_hecho || r.localidad_paraje || '—'}
                               {r.jurisdiccion_nombre ? ` · ${r.jurisdiccion_nombre}` : ''}
+                              {r.unidad_regional ? ` (${etiquetaRegional(r.unidad_regional)})` : ''}
                             </span>
                           </div>
                         </div>

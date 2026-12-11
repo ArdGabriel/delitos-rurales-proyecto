@@ -2,25 +2,53 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const JURISDICCIONES: Array<[string, number, number]> = [
-  ['Capital', -26.8083, -65.2176],
-  ['Yerba Buena', -26.8167, -65.3167],
-  ['Tafí Viejo', -26.7333, -65.2597],
-  ['Lules', -26.9333, -65.3333],
-  ['Famaillá', -27.0561, -65.4003],
-  ['Monteros', -27.1667, -65.5],
-  ['Chicligasta (Concepción)', -27.3436, -65.5933],
-  ['Río Chico (Aguilares)', -27.4333, -65.6167],
-  ['Juan Bautista Alberdi', -27.5881, -65.6208],
-  ['La Cocha', -27.7667, -65.5833],
-  ['Graneros', -27.6492, -65.4381],
-  ['Simoca', -27.2667, -65.35],
-  ['Leales (Bella Vista)', -27.0286, -65.3036],
-  ['Cruz Alta (Banda del Río Salí)', -26.8333, -65.1667],
-  ['Burruyacú', -26.5, -64.75],
-  ['Trancas', -26.2333, -65.2833],
-  ['Tafí del Valle', -26.8536, -65.6989],
-];
+interface GeoFeatureJurisdiccion {
+  properties?: {
+    nombre?: string;
+    unidad_regional?: string;
+    lat_centro?: number;
+    lng_centro?: number;
+  };
+  geometry?: {
+    type?: 'Polygon' | 'MultiPolygon';
+    coordinates?: any;
+  };
+}
+
+function puntoEnAnilloGeo(lat: number, lng: number, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][1];
+    const yi = ring[i][0];
+    const xj = ring[j][1];
+    const yj = ring[j][0];
+    const intersect = yi > lng !== yj > lng && lat < ((xj - xi) * (lng - yi)) / (yj - yi || 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function puntoEnPoligonoSimpleGeo(lat: number, lng: number, rings: number[][][]): boolean {
+  if (!Array.isArray(rings) || rings.length === 0) return false;
+  if (!puntoEnAnilloGeo(lat, lng, rings[0])) return false;
+  for (let h = 1; h < rings.length; h++) {
+    if (puntoEnAnilloGeo(lat, lng, rings[h])) return false;
+  }
+  return true;
+}
+
+function puntoEnGeometriaJurisdiccion(lat: number, lng: number, geom?: { type?: string; coordinates?: any }): boolean {
+  if (!geom || !Array.isArray(geom.coordinates)) return false;
+  if (geom.type === 'Polygon') {
+    return puntoEnPoligonoSimpleGeo(lat, lng, geom.coordinates as number[][][]);
+  }
+  if (geom.type === 'MultiPolygon') {
+    for (const poly of geom.coordinates as number[][][][]) {
+      if (puntoEnPoligonoSimpleGeo(lat, lng, poly)) return true;
+    }
+  }
+  return false;
+}
 
 const LUGARES = [
   'Vía pública',
@@ -117,10 +145,15 @@ const ELEMENTOS_SUSTRAIDOS_BASE = [
 export function seedCatalogosHecho(db: DatabaseSync): void {
   db.exec('BEGIN;');
   try {
-    const insJur = db.prepare('INSERT OR IGNORE INTO cat_jurisdicciones (nombre, latitud, longitud) VALUES (?, ?, ?)');
-    for (const [n, la, lo] of JURISDICCIONES) insJur.run(n, la, lo);
+    const insJur = db.prepare(
+      'INSERT OR IGNORE INTO cat_jurisdicciones (nombre, unidad_regional, latitud, longitud, activo) VALUES (?, ?, ?, ?, 1)'
+    );
+    const updJur = db.prepare(
+      'UPDATE cat_jurisdicciones SET unidad_regional = ?, latitud = ?, longitud = ?, activo = 1 WHERE lower(nombre) = lower(?)'
+    );
+    const getJurId = db.prepare('SELECT id FROM cat_jurisdicciones WHERE lower(nombre) = lower(?) LIMIT 1');
 
-    // Sembrar las 130 jurisdicciones oficiales de Comisarías de la Policía de Tucumán (desde el KML convertido)
+    // Sembrar y organizar las 130 jurisdicciones oficiales de Comisarías de Tucumán según su Unidad Regional (desde el KML convertido)
     const geoCandidates = [
       process.env.DGDRYA_DIST_DIR
         ? path.join(path.resolve(process.env.DGDRYA_DIST_DIR), 'data', 'jurisdicciones_tucuman.geojson')
@@ -129,19 +162,92 @@ export function seedCatalogosHecho(db: DatabaseSync): void {
       path.join(process.cwd(), 'public', 'data', 'jurisdicciones_tucuman.geojson'),
     ].filter(Boolean);
     const geoPath = geoCandidates.find((p) => fs.existsSync(p));
+    const featuresConId: Array<{ id: number; feat: GeoFeatureJurisdiccion }> = [];
+
     if (geoPath) {
       try {
         const raw = fs.readFileSync(geoPath, 'utf8');
-        const geo = JSON.parse(raw) as {
-          features?: Array<{ properties?: { nombre?: string; lat_centro?: number; lng_centro?: number } }>;
-        };
+        const geo = JSON.parse(raw) as { features?: GeoFeatureJurisdiccion[] };
         if (Array.isArray(geo.features)) {
           for (const feat of geo.features) {
             const nombre = feat.properties?.nombre?.trim();
             if (!nombre) continue;
+            const ur = feat.properties?.unidad_regional?.trim() || null;
             const lat = Number.isFinite(feat.properties?.lat_centro) ? Number(feat.properties?.lat_centro) : null;
             const lng = Number.isFinite(feat.properties?.lng_centro) ? Number(feat.properties?.lng_centro) : null;
-            insJur.run(nombre, lat, lng);
+            insJur.run(nombre, ur, lat, lng);
+            updJur.run(ur, lat, lng, nombre);
+            const row = getJurId.get(nombre) as { id: number } | undefined;
+            if (row) featuresConId.push({ id: Number(row.id), feat });
+          }
+
+          // Desactivar filas históricas genéricas que no pertenecen a ninguna Unidad Regional oficial
+          db.prepare("UPDATE cat_jurisdicciones SET activo = 0 WHERE unidad_regional IS NULL OR trim(unidad_regional) = ''").run();
+
+          // Asignar automáticamente Comisaría y Regional a todo hecho/procedimiento geolocalizado sin jurisdicción válida
+          if (featuresConId.length > 0) {
+            const resolverJurisdiccion = (lat: number, lng: number): number | null => {
+              if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+              for (const item of featuresConId) {
+                if (puntoEnGeometriaJurisdiccion(lat, lng, item.feat.geometry)) return item.id;
+              }
+              if (lat >= -28.2 && lat <= -25.9 && lng >= -66.3 && lng <= -64.3) {
+                let bestId: number | null = null;
+                let bestDist = Infinity;
+                for (const item of featuresConId) {
+                  const clat = Number(item.feat.properties?.lat_centro);
+                  const clng = Number(item.feat.properties?.lng_centro);
+                  if (!Number.isFinite(clat) || !Number.isFinite(clng)) continue;
+                  const d2 = (lat - clat) * (lat - clat) + (lng - clng) * (lng - clng);
+                  if (d2 < bestDist) {
+                    bestDist = d2;
+                    bestId = item.id;
+                  }
+                }
+                return bestId;
+              }
+              return null;
+            };
+
+            const sinJur = db
+              .prepare(
+                `
+                SELECT p.id, p.latitud, p.longitud
+                FROM procedimientos p
+                LEFT JOIN cat_jurisdicciones j ON j.id = p.jurisdiccion_id
+                WHERE p.latitud IS NOT NULL AND p.longitud IS NOT NULL
+                  AND (p.jurisdiccion_id IS NULL OR j.id IS NULL OR j.activo = 0)
+              `
+              )
+              .all() as Array<{ id: number; latitud: number; longitud: number }>;
+
+            if (sinJur.length > 0) {
+              const updProcJur = db.prepare('UPDATE procedimientos SET jurisdiccion_id = ? WHERE id = ?');
+              for (const p of sinJur) {
+                const jid = resolverJurisdiccion(Number(p.latitud), Number(p.longitud));
+                if (jid) updProcJur.run(jid, Number(p.id));
+              }
+            }
+
+            const allanSinJur = db
+              .prepare(
+                `
+                SELECT a.id, a.latitud, a.longitud
+                FROM allanamientos a
+                LEFT JOIN cat_jurisdicciones j ON j.id = a.jurisdiccion_id
+                WHERE a.latitud IS NOT NULL AND a.longitud IS NOT NULL
+                  AND (a.jurisdiccion_id IS NULL OR j.id IS NULL OR j.activo = 0)
+              `
+              )
+              .all() as Array<{ id: number; latitud: number; longitud: number }>;
+
+            if (allanSinJur.length > 0) {
+              const updAllanJur = db.prepare('UPDATE allanamientos SET jurisdiccion_id = ? WHERE id = ?');
+              for (const a of allanSinJur) {
+                const jid = resolverJurisdiccion(Number(a.latitud), Number(a.longitud));
+                if (jid) updAllanJur.run(jid, Number(a.id));
+              }
+            }
           }
         }
       } catch (err) {

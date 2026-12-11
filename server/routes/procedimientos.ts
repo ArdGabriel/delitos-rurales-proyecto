@@ -172,6 +172,14 @@ procedimientosRouter.get('/', (req, res) => {
       );
       params.push(String(req.query.elemento_sustraido));
     }
+    if (req.query.unidad_regional) {
+      conditions.push('j.unidad_regional = ?');
+      params.push(String(req.query.unidad_regional));
+    }
+    if (req.query.jurisdiccion_id) {
+      conditions.push('p.jurisdiccion_id = ?');
+      params.push(Number(req.query.jurisdiccion_id));
+    }
     if (req.query.jurisdiccion_ids) {
       const jurIds = String(req.query.jurisdiccion_ids)
         .split(',')
@@ -228,6 +236,7 @@ procedimientosRouter.get('/', (req, res) => {
         t.color_pin,
         t.icono,
         j.nombre AS jurisdiccion_nombre,
+        j.unidad_regional AS unidad_regional,
         del.nombre AS delito_nombre,
         mo.nombre AS modus_operandi_nombre,
         (SELECT COUNT(*) FROM allanamientos a WHERE a.procedimiento_id = p.id) AS total_allanamientos,
@@ -265,6 +274,7 @@ function getDetalleById(id: number) {
         t.color_pin,
         t.icono,
         j.nombre AS jurisdiccion_nombre,
+        j.unidad_regional AS unidad_regional,
         lh.nombre AS lugar_hecho_nombre,
         dl.nombre AS detalle_lugar_nombre,
         del.nombre AS delito_nombre,
@@ -289,6 +299,7 @@ function getDetalleById(id: number) {
       `
       SELECT a.*,
              j.nombre AS jurisdiccion_nombre,
+             j.unidad_regional AS jurisdiccion_regional,
              d.nombre AS dependencia_nombre,
              lh.nombre AS lugar_hecho_nombre,
              dl.nombre AS detalle_lugar_nombre

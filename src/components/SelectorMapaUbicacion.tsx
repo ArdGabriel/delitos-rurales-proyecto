@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { Jurisdiccion } from '../types/domain';
+import { etiquetaRegional, Jurisdiccion } from '../types/domain';
 import {
   cargarJurisdiccionesGeoJson,
   detectarJurisdiccionExacta,
@@ -82,7 +82,11 @@ export const SelectorMapaUbicacion: React.FC<Props> = ({
     const latStr = lat.toFixed(6);
     const lngStr = lng.toFixed(6);
     const det = detectarJurisdiccionExacta(lat, lng, jurisdiccionesRef.current);
-    setJurDetectada(det.nombre || '');
+    setJurDetectada(
+      det.nombre
+        ? `${det.nombre}${det.unidadRegional ? ` · ${etiquetaRegional(det.unidadRegional)}` : ''}`
+        : ''
+    );
     onChangeRef.current(latStr, lngStr, {
       jurisdiccionId: det.id,
       jurisdiccionNombre: det.nombre,
@@ -209,7 +213,11 @@ export const SelectorMapaUbicacion: React.FC<Props> = ({
     }
 
     const det = detectarJurisdiccionExacta(latNum, lngNum, jurisdicciones);
-    if (det.nombre) setJurDetectada(det.nombre);
+    if (det.nombre) {
+      setJurDetectada(
+        `${det.nombre}${det.unidadRegional ? ` · ${etiquetaRegional(det.unidadRegional)}` : ''}`
+      );
+    }
 
     const pinIcon = L.divIcon({
       className: 'dgdrya-custom-pin',

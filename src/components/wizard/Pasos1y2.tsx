@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, MapPin, Plus, Sparkles } from 'lucide-react';
 import {
   CatalogosPayload,
+  etiquetaRegional,
   FranjaHoraria,
   TipoAltaHecho,
   TipoProcedimiento,
+  UNIDADES_REGIONALES_TUCUMAN,
 } from '../../types/domain';
 import { BuscadorSelect } from '../BuscadorSelect';
 import {
@@ -66,6 +68,7 @@ export const Paso1Hecho: React.FC<PropsPaso1> = ({
 }) => {
   const [agregandoDetalle, setAgregandoDetalle] = useState(false);
   const [nuevoDetalle, setNuevoDetalle] = useState('');
+  const [regionalFiltro, setRegionalFiltro] = useState<string>('');
   const direccionInputRef = useRef<HTMLInputElement | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -112,9 +115,25 @@ export const Paso1Hecho: React.FC<PropsPaso1> = ({
     };
   }, [catalogos.jurisdicciones]);
 
+  // Sincronizar Regional automáticamente cuando se elige o detecta una Comisaría
+  useEffect(() => {
+    if (!datos.jurisdiccion_id) return;
+    const jur = catalogos.jurisdicciones.find((j) => j.id === datos.jurisdiccion_id);
+    if (jur?.unidad_regional) {
+      setRegionalFiltro(jur.unidad_regional);
+    }
+  }, [datos.jurisdiccion_id, catalogos.jurisdicciones]);
+
   const itemsJurisdicciones = useMemo(
-    () => catalogos.jurisdicciones.map((j) => ({ id: j.id, etiqueta: j.nombre })),
-    [catalogos.jurisdicciones]
+    () =>
+      catalogos.jurisdicciones
+        .filter((j) => !regionalFiltro || j.unidad_regional === regionalFiltro)
+        .map((j) => ({
+          id: j.id,
+          etiqueta: j.nombre,
+          subtitulo: etiquetaRegional(j.unidad_regional) || null,
+        })),
+    [catalogos.jurisdicciones, regionalFiltro]
   );
 
   const itemsDependencias = useMemo(
@@ -186,16 +205,40 @@ export const Paso1Hecho: React.FC<PropsPaso1> = ({
         </label>
       </div>
 
-      <div className="form-grid">
+      <div className="form-grid cols-3">
+        <label className="field">
+          <span className="field-label">Unidad Regional</span>
+          <select
+            value={regionalFiltro}
+            onChange={(e) => {
+              const ur = e.target.value;
+              setRegionalFiltro(ur);
+              if (ur && datos.jurisdiccion_id) {
+                const actual = catalogos.jurisdicciones.find((j) => j.id === datos.jurisdiccion_id);
+                if (actual && actual.unidad_regional !== ur) {
+                  onChange({ jurisdiccion_id: '' });
+                }
+              }
+            }}
+          >
+            <option value="">Todas las Regionales (130 comisarías)</option>
+            {UNIDADES_REGIONALES_TUCUMAN.map((u) => (
+              <option key={u.codigo} value={u.codigo}>
+                {u.etiqueta}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <div className="field">
           <span className="field-label">
-            Jurisdicción donde tuvo lugar<span className="req">*</span>
+            Jurisdicción (Comisaría)<span className="req">*</span>
           </span>
           <BuscadorSelect
             items={itemsJurisdicciones}
             value={datos.jurisdiccion_id}
             onChange={(id) => onChange({ jurisdiccion_id: id })}
-            placeholder="Autocompletada por coordenadas o seleccioná…"
+            placeholder="Autocompletada por mapa o seleccioná…"
           />
         </div>
 

@@ -286,7 +286,9 @@ export const api = {
     dependencia_id?: number | string;
     delito_id?: number | string;
     clase_registro?: string;
+    unidad_regional?: string;
     jurisdiccion_ids?: string;
+    regional_label?: string;
     delito_label?: string;
     franja_label?: string;
     lugar_label?: string;

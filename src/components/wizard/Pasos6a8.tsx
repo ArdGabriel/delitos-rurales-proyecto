@@ -7,6 +7,7 @@ import {
   CatalogosPayload,
   CausanteFicha,
   EspecieAnimal,
+  etiquetaRegional,
   MotivoVehiculo,
   OrigenAnimal,
   OrigenSecuestro,
@@ -16,6 +17,7 @@ import {
   SituacionCausante,
   TipoProcedimiento,
   TipoVehiculo,
+  UNIDADES_REGIONALES_TUCUMAN,
   VehiculoSecuestrado,
 } from '../../types/domain';
 import { BuscadorSelect } from '../BuscadorSelect';
@@ -215,8 +217,16 @@ export const Paso7Allanamiento: React.FC<PropsPaso7> = ({
   fechaBase,
   onChange,
 }) => {
-  const itemsJur = useMemo(
-    () => catalogos.jurisdicciones.map((j) => ({ id: j.id, etiqueta: j.nombre })),
+  const [regionalesPorIdx, setRegionalesPorIdx] = useState<Record<number, string>>({});
+
+  const itemsJurBase = useMemo(
+    () =>
+      catalogos.jurisdicciones.map((j) => ({
+        id: j.id,
+        etiqueta: j.nombre,
+        subtitulo: etiquetaRegional(j.unidad_regional) || null,
+        unidad_regional: j.unidad_regional || '',
+      })),
     [catalogos.jurisdicciones]
   );
 
@@ -259,6 +269,16 @@ export const Paso7Allanamiento: React.FC<PropsPaso7> = ({
       ) : (
         allanamientos.map((al, idx) => {
           const mesAllanamiento = calcularMesDesdeFecha(al.fecha_allanamiento || '');
+          const jurSeleccionada = al.jurisdiccion_id
+            ? catalogos.jurisdicciones.find((j) => j.id === al.jurisdiccion_id)
+            : undefined;
+          const regionalActiva =
+            regionalesPorIdx[idx] !== undefined
+              ? regionalesPorIdx[idx]
+              : jurSeleccionada?.unidad_regional || '';
+          const itemsJurFiltrados = regionalActiva
+            ? itemsJurBase.filter((j) => j.unidad_regional === regionalActiva)
+            : itemsJurBase;
           return (
             <div key={idx} className="entry-row">
               <div className="entry-head">
@@ -286,14 +306,44 @@ export const Paso7Allanamiento: React.FC<PropsPaso7> = ({
                 </button>
               </div>
 
-              <div className="form-grid">
+              <div className="form-grid cols-3">
+                <label className="field">
+                  <span className="field-label">Regional lugar allanado</span>
+                  <select
+                    value={regionalActiva}
+                    onChange={(e) => {
+                      const ur = e.target.value;
+                      setRegionalesPorIdx((prev) => ({ ...prev, [idx]: ur }));
+                      if (ur && jurSeleccionada && jurSeleccionada.unidad_regional !== ur) {
+                        actualizar(idx, { jurisdiccion_id: null });
+                      }
+                    }}
+                  >
+                    <option value="">Todas las Regionales</option>
+                    {UNIDADES_REGIONALES_TUCUMAN.map((u) => (
+                      <option key={u.codigo} value={u.codigo}>
+                        {u.etiqueta}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
                 <div className="field">
-                  <span className="field-label">Jurisdicción lugar allanado</span>
+                  <span className="field-label">Jurisdicción lugar allanado (Comisaría)</span>
                   <BuscadorSelect
-                    items={itemsJur}
+                    items={itemsJurFiltrados}
                     value={al.jurisdiccion_id ?? ''}
-                    onChange={(id) => actualizar(idx, { jurisdiccion_id: id === '' ? null : id })}
-                    placeholder="Buscar jurisdicción…"
+                    onChange={(id) => {
+                      const numId = id === '' ? null : id;
+                      actualizar(idx, { jurisdiccion_id: numId });
+                      if (numId) {
+                        const j = catalogos.jurisdicciones.find((x) => x.id === numId);
+                        if (j?.unidad_regional) {
+                          setRegionalesPorIdx((prev) => ({ ...prev, [idx]: j.unidad_regional! }));
+                        }
+                      }
+                    }}
+                    placeholder="Buscar comisaría…"
                   />
                 </div>
 

@@ -735,6 +735,21 @@ interface FiltrosCruzados {
   lugarLabel?: string;
   armaLabel?: string;
   vehiculoLabel?: string;
+  regionalLabel?: string;
+}
+
+const ETIQUETA_REGIONAL_MAP: Record<string, { label: string; color: string }> = {
+  'UNIDAD REGIONAL CAPITAL': { label: 'Regional Capital', color: '#E11D48' },
+  'UNIDAD REGIONAL NORTE': { label: 'Regional Norte', color: '#2563EB' },
+  'UNIDAD REGIONAL SUR': { label: 'Regional Sur', color: '#D97706' },
+  'UNIDAD REGIONAL OESTE': { label: 'Regional Oeste', color: '#9333EA' },
+  'UNIDAD REGIONAL ESTE': { label: 'Regional Este', color: '#059669' },
+};
+
+function resolverEtiquetaRegional(urRaw: unknown): { label: string; color: string } {
+  const ur = String(urRaw || '').trim();
+  if (ur && ETIQUETA_REGIONAL_MAP[ur]) return ETIQUETA_REGIONAL_MAP[ur];
+  return { label: ur ? ur.replace(/^UNIDAD\s+/i, '') : 'Sin regional asignada', color: '#64748B' };
 }
 
 function resolverFranjaKey(franjaRaw: unknown, fechaHoraRaw: unknown): 'MADRUGADA' | 'MANANA' | 'TARDE' | 'NOCHE' | 'SIN_DATO' {
@@ -798,6 +813,7 @@ function calcularEstadisticaPeriodo(
         p.direccion_hecho,
         d.nombre AS dependencia_nombre,
         j.nombre AS jurisdiccion_nombre,
+        j.unidad_regional AS unidad_regional,
         lh.nombre AS lugar_hecho_nombre,
         dl.nombre AS detalle_lugar_nombre,
         del.nombre AS delito_nombre,
@@ -842,6 +858,10 @@ function calcularEstadisticaPeriodo(
       const lista = vehs.length === 0 ? ['No consta'] : vehs;
       if (!lista.includes(cruzados.vehiculoLabel)) return false;
     }
+    if (cruzados?.regionalLabel) {
+      const reg = resolverEtiquetaRegional(r.unidad_regional).label;
+      if (reg !== cruzados.regionalLabel) return false;
+    }
     return true;
   });
 
@@ -871,6 +891,7 @@ function calcularEstadisticaPeriodo(
   const armaMap = new Map<string, { count: number }>();
   const vehiculoMap = new Map<string, { count: number }>();
   const dependenciaMap = new Map<string, { count: number }>();
+  const regionalMap = new Map<string, { count: number; color?: string }>();
   const jurisdiccionMap = new Map<string, { count: number }>();
   const evolucionMap = new Map<string, { label: string; proc: number; hecho: number; total: number }>();
 
@@ -964,9 +985,14 @@ function calcularEstadisticaPeriodo(
       }
     }
 
-    // Dependencia y Jurisdicción
+    // Dependencia, Regional y Jurisdicción
     const depNombre = String(r.dependencia_nombre || 'Sin dependencia');
     dependenciaMap.set(depNombre, { count: (dependenciaMap.get(depNombre)?.count || 0) + 1 });
+    const regInfo = resolverEtiquetaRegional(r.unidad_regional);
+    regionalMap.set(regInfo.label, {
+      count: (regionalMap.get(regInfo.label)?.count || 0) + 1,
+      color: regInfo.color,
+    });
     if (r.jurisdiccion_nombre) {
       const jn = String(r.jurisdiccion_nombre);
       jurisdiccionMap.set(jn, { count: (jurisdiccionMap.get(jn)?.count || 0) + 1 });
@@ -1162,6 +1188,7 @@ function calcularEstadisticaPeriodo(
     vehiculoUtilizado: ordenarConteo(vehiculoMap, total),
     elementosSustraidos: ordenarConteo(sustraidosMap, Math.max(1, totalSust)),
     dependencias: ordenarConteo(dependenciaMap, total),
+    regionales: ordenarConteo(regionalMap, total),
     jurisdicciones: ordenarConteo(jurisdiccionMap, total),
     mencionados: {
       total: totalMenc,
@@ -1194,6 +1221,12 @@ estadisticasRouter.get('/delictual', (req, res) => {
       baseConds.push('p.clase_registro = ?');
       baseParams.push(String(req.query.clase_registro));
     }
+    if (req.query.unidad_regional) {
+      baseConds.push(
+        'EXISTS (SELECT 1 FROM cat_jurisdicciones j2 WHERE j2.id = p.jurisdiccion_id AND j2.unidad_regional = ?)'
+      );
+      baseParams.push(String(req.query.unidad_regional));
+    }
     if (req.query.jurisdiccion_ids) {
       const jurIds = String(req.query.jurisdiccion_ids)
         .split(',')
@@ -1221,6 +1254,7 @@ estadisticasRouter.get('/delictual', (req, res) => {
       lugarLabel: req.query.lugar_label ? String(req.query.lugar_label) : undefined,
       armaLabel: req.query.arma_label ? String(req.query.arma_label) : undefined,
       vehiculoLabel: req.query.vehiculo_label ? String(req.query.vehiculo_label) : undefined,
+      regionalLabel: req.query.regional_label ? String(req.query.regional_label) : undefined,
     };
 
     const fechaDesde = req.query.fecha_desde ? String(req.query.fecha_desde) : undefined;

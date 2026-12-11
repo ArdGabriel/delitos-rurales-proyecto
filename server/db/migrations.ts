@@ -54,6 +54,8 @@ export function ejecutarMigraciones(db: DatabaseSync): void {
     ['detalle_lugar_id', 'INT REFERENCES cat_detalles_lugar(id)'],
   ]);
 
+  asegurarColumnas(db, 'cat_jurisdicciones', [['unidad_regional', 'VARCHAR(40)']]);
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS solicitudes_recuperacion_clave (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

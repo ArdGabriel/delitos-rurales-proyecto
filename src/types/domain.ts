@@ -77,9 +77,31 @@ export interface TipificacionMapa {
 export interface Jurisdiccion {
   id: number;
   nombre: string;
+  unidad_regional?: string | null;
   latitud: number | null;
   longitud: number | null;
   activo: boolean;
+}
+
+export const UNIDADES_REGIONALES_TUCUMAN = [
+  { codigo: 'UNIDAD REGIONAL CAPITAL', etiqueta: 'Regional Capital', corta: 'REGIONAL CAPITAL', color: '#E11D48' },
+  { codigo: 'UNIDAD REGIONAL NORTE', etiqueta: 'Regional Norte', corta: 'REGIONAL NORTE', color: '#2563EB' },
+  { codigo: 'UNIDAD REGIONAL SUR', etiqueta: 'Regional Sur', corta: 'REGIONAL SUR', color: '#D97706' },
+  { codigo: 'UNIDAD REGIONAL OESTE', etiqueta: 'Regional Oeste', corta: 'REGIONAL OESTE', color: '#9333EA' },
+  { codigo: 'UNIDAD REGIONAL ESTE', etiqueta: 'Regional Este', corta: 'REGIONAL ESTE', color: '#059669' },
+] as const;
+
+export function etiquetaRegional(ur?: string | null): string {
+  if (!ur) return '';
+  const found = UNIDADES_REGIONALES_TUCUMAN.find((u) => u.codigo === ur || u.corta === ur);
+  if (found) return found.etiqueta;
+  return ur.replace(/^UNIDAD\s+/i, '');
+}
+
+export function colorRegional(ur?: string | null): string {
+  if (!ur) return '#64748B';
+  const found = UNIDADES_REGIONALES_TUCUMAN.find((u) => u.codigo === ur || u.corta === ur);
+  return found ? found.color : '#64748B';
 }
 
 export interface OpcionSimple {
@@ -141,6 +163,7 @@ export interface Allanamiento {
   observaciones: string;
   jurisdiccion_id?: number | null;
   jurisdiccion_nombre?: string | null;
+  jurisdiccion_regional?: string | null;
   dependencia_id?: number | null;
   dependencia_nombre?: string | null;
   id_allanamiento?: string | null;
@@ -226,6 +249,7 @@ export interface ProcedimientoResumen {
   es_procedimiento_denuncia?: boolean;
   jurisdiccion_id?: number | null;
   jurisdiccion_nombre?: string | null;
+  unidad_regional?: string | null;
   direccion_hecho?: string | null;
   dia_semana?: string | null;
   franja_horaria?: FranjaHoraria | null;
@@ -377,6 +401,7 @@ export interface BloqueEstadisticaDelictual {
   vehiculoUtilizado: ItemEstadistico[];
   elementosSustraidos: ItemEstadistico[];
   dependencias: ItemEstadistico[];
+  regionales?: ItemEstadistico[];
   jurisdicciones: ItemEstadistico[];
   mencionados: {
     total: number;

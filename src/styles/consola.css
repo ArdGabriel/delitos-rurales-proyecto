@@ -107,7 +107,7 @@
 .data-table .center { text-align: center; }
 .cell-strong { display: block; color: var(--text); font-weight: 600; }
 .cell-secondary { display: block; margin-top: 2px; color: var(--text-3); font-size: var(--fs-xs); }
-.libro-filtros { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(140px, 1fr)) auto; gap: 14px; align-items: end; }
+.libro-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 14px; align-items: end; }
 .libro-count { color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 /* La tabla tiene su propio scroll para que el encabezado quede fijo. */
 .libro-tabla { max-height: max(420px, calc(100dvh - 360px)); }

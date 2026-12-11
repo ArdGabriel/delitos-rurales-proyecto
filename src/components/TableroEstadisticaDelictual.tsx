@@ -34,8 +34,10 @@ import {
   CatalogosPayload,
   DelitoAgrupadoEstadistico,
   EstadisticaDelictualResponse,
+  etiquetaRegional,
   ItemEstadistico,
   MatrizMensualResponse,
+  UNIDADES_REGIONALES_TUCUMAN,
 } from '../types/domain';
 import { api } from '../services/api';
 import { DelitoIconSvg } from '../utils/delitoIcons';
@@ -49,6 +51,7 @@ export interface FiltrosInicialesEstadistica {
   fechaDesde?: string;
   fechaHasta?: string;
   dependenciaId?: string;
+  unidadRegional?: string;
   jurisdiccionIds?: string;
   delitoId?: string;
   claseRegistro?: string;
@@ -63,6 +66,7 @@ interface Props {
 
 type ClaveSeccion =
   | 'DELITOS'
+  | 'REGIONALES'
   | 'FRANJA'
   | 'LUGAR'
   | 'ARMA'
@@ -74,6 +78,7 @@ type ClaveSeccion =
 
 const SECCIONES_CONFIG: Array<{ key: ClaveSeccion; label: string }> = [
   { key: 'DELITOS', label: 'Delito y Modus Operandi' },
+  { key: 'REGIONALES', label: 'Unidades Regionales' },
   { key: 'FRANJA', label: 'Franja Horaria' },
   { key: 'LUGAR', label: 'Lugar del Hecho' },
   { key: 'ARMA', label: 'Arma Utilizada' },
@@ -647,6 +652,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
   const [mostrarConfigPdf, setMostrarConfigPdf] = useState(false);
   const [seccionesVisibles, setSeccionesVisibles] = useState<Record<ClaveSeccion, boolean>>({
     DELITOS: true,
+    REGIONALES: true,
     FRANJA: true,
     LUGAR: true,
     ARMA: true,
@@ -659,6 +665,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
 
   // Filtros estructurales
   const [dependenciaId, setDependenciaId] = useState<string>(filtrosIniciales?.dependenciaId || '');
+  const [unidadRegional, setUnidadRegional] = useState<string>(filtrosIniciales?.unidadRegional || '');
   const [jurisdiccionId, setJurisdiccionId] = useState<string>('');
   const [jurisdiccionIdsMapa, setJurisdiccionIdsMapa] = useState<string>(
     filtrosIniciales?.jurisdiccionIds || ''
@@ -668,6 +675,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
 
   // Filtros cruzados dinámicos (al hacer clic sobre filas/barras de cualquier cuadro)
   const [cruzadoDelito, setCruzadoDelito] = useState<string>('');
+  const [cruzadoRegional, setCruzadoRegional] = useState<string>('');
   const [cruzadoFranja, setCruzadoFranja] = useState<string>('');
   const [cruzadoLugar, setCruzadoLugar] = useState<string>('');
   const [cruzadoArma, setCruzadoArma] = useState<string>('');
@@ -706,6 +714,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
   // Sincronizar cuando llegan nuevos filtros desde el Mapa ("Analizar todo") o se limpia al entrar desde el menú
   useEffect(() => {
     setDependenciaId(filtrosIniciales?.dependenciaId || '');
+    setUnidadRegional(filtrosIniciales?.unidadRegional || '');
     setJurisdiccionIdsMapa(filtrosIniciales?.jurisdiccionIds || '');
     setDelitoId(filtrosIniciales?.delitoId || '');
     setClaseRegistro(filtrosIniciales?.claseRegistro || '');
@@ -713,6 +722,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
     setFechaHastaSimple(filtrosIniciales?.fechaHasta || '');
   }, [
     filtrosIniciales?.dependenciaId,
+    filtrosIniciales?.unidadRegional,
     filtrosIniciales?.jurisdiccionIds,
     filtrosIniciales?.delitoId,
     filtrosIniciales?.claseRegistro,
@@ -789,7 +799,9 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
         dependencia_id: dependenciaId || undefined,
         delito_id: delitoId || undefined,
         clase_registro: claseRegistro || undefined,
+        unidad_regional: unidadRegional || undefined,
         jurisdiccion_ids: jurEfectiva,
+        regional_label: cruzadoRegional || undefined,
         delito_label: cruzadoDelito || undefined,
         franja_label: cruzadoFranja || undefined,
         lugar_label: cruzadoLugar || undefined,
@@ -821,8 +833,8 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
   }, [
     rangosEfectivos.desdeA, rangosEfectivos.hastaA,
     rangosEfectivos.desdeB, rangosEfectivos.hastaB,
-    dependenciaId, delitoId, claseRegistro, jurEfectiva,
-    cruzadoDelito, cruzadoFranja, cruzadoLugar, cruzadoArma, cruzadoVehiculo, cruzadoSustraido,
+    dependenciaId, unidadRegional, delitoId, claseRegistro, jurEfectiva,
+    cruzadoRegional, cruzadoDelito, cruzadoFranja, cruzadoLugar, cruzadoArma, cruzadoVehiculo, cruzadoSustraido,
     refreshTrigger,
   ]);
 
@@ -832,6 +844,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
 
   const limpiarCruzados = () => {
     setCruzadoDelito('');
+    setCruzadoRegional('');
     setCruzadoFranja('');
     setCruzadoLugar('');
     setCruzadoArma('');
@@ -841,6 +854,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
 
   const limpiarTodo = () => {
     setDependenciaId('');
+    setUnidadRegional('');
     setJurisdiccionId('');
     setJurisdiccionIdsMapa('');
     setDelitoId('');
@@ -852,6 +866,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
   };
 
   const chipsCruzados = [
+    cruzadoRegional && { label: `Regional: ${cruzadoRegional}`, clear: () => setCruzadoRegional('') },
     cruzadoDelito && { label: `Delito: ${cruzadoDelito}`, clear: () => setCruzadoDelito('') },
     cruzadoFranja && { label: `Franja: ${cruzadoFranja}`, clear: () => setCruzadoFranja('') },
     cruzadoLugar && { label: `Lugar: ${cruzadoLugar}`, clear: () => setCruzadoLugar('') },
@@ -1064,6 +1079,9 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
       bloquesHtml.push(construirTarjetaPdf('01', 'Delitos y Tipificaciones', actual.delitosAgrupados, comp?.delitosAgrupados, '#DC2626'));
       bloquesHtml.push(construirTarjetaPdf('02', 'Modalidad Comisiva (Delito y Modus Operandi)', actual.delitoModus, comp?.delitoModus, '#B91C1C'));
     }
+    if (seccionesVisibles.REGIONALES && actual.regionales) {
+      bloquesHtml.push(construirTarjetaPdf('02B', 'Distribución por Unidad Regional', actual.regionales, comp?.regionales, '#059669'));
+    }
     if (seccionesVisibles.FRANJA) {
       bloquesHtml.push(construirTarjetaPdf('03', 'Franja Horaria de Ocurrencia', actual.franjaHoraria, comp?.franjaHoraria, '#0284C7'));
     }
@@ -1176,6 +1194,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
     const depSelNombre = dependenciaId
       ? catalogos.dependencias.find((d) => String(d.id) === dependenciaId)?.nombre || 'Filtrada'
       : 'Todas las Dependencias DGDRyA';
+    const regSelNombre = unidadRegional ? etiquetaRegional(unidadRegional) : 'Todas las Regionales';
 
     const html = `<!DOCTYPE html>
 <html lang="es">
@@ -1304,6 +1323,7 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
       <div class="scope-pill"><strong>Período:</strong> ${escaparHtml(rangosEfectivos.etiquetaA)}</div>
       ${comp ? `<div class="scope-pill"><strong>Comparado contra:</strong> ${escaparHtml(rangosEfectivos.etiquetaB)}</div>` : ''}
       <div class="scope-pill"><strong>Dependencia:</strong> ${escaparHtml(depSelNombre)}</div>
+      <div class="scope-pill"><strong>Regional:</strong> ${escaparHtml(regSelNombre)}</div>
       ${filtrosIniciales?.etiquetaZona ? `<div class="scope-pill"><strong>Alcance:</strong> ${escaparHtml(filtrosIniciales.etiquetaZona)}</div>` : ''}
       ${chipsCruzados.map((c) => `<div class="scope-pill"><strong>Filtro:</strong> ${escaparHtml(c.label)}</div>`).join('')}
     </div>
@@ -1512,14 +1532,24 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
         )}
 
         {/* FILTROS ESTRUCTURALES */}
-        <div className="form-grid cols-4">
+        <div
+          className="form-grid"
+          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}
+        >
           <label className="field">
-            <span className="field-label">Dependencia DGDRyA</span>
-            <select value={dependenciaId} onChange={(e) => setDependenciaId(e.target.value)}>
-              <option value="">Todas las dependencias</option>
-              {catalogos.dependencias.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.nombre}
+            <span className="field-label">Unidad Regional</span>
+            <select
+              value={unidadRegional}
+              onChange={(e) => {
+                setUnidadRegional(e.target.value);
+                setJurisdiccionId('');
+                setJurisdiccionIdsMapa('');
+              }}
+            >
+              <option value="">Todas las Regionales</option>
+              {UNIDADES_REGIONALES_TUCUMAN.map((u) => (
+                <option key={u.codigo} value={u.codigo}>
+                  {u.etiqueta}
                 </option>
               ))}
             </select>
@@ -1527,13 +1557,47 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
 
           <label className="field">
             <span className="field-label">Jurisdicción / Comisaría</span>
-            <select value={jurisdiccionId} onChange={(e) => setJurisdiccionId(e.target.value)}>
+            <select
+              value={jurisdiccionId}
+              onChange={(e) => {
+                setJurisdiccionId(e.target.value);
+                if (e.target.value) setJurisdiccionIdsMapa('');
+              }}
+            >
               <option value="">
-                {jurisdiccionIdsMapa ? 'Zona heredada del Mapa' : 'Todas las jurisdicciones'}
+                {jurisdiccionIdsMapa ? 'Zona heredada del Mapa' : 'Todas las comisarías'}
               </option>
-              {catalogos.jurisdicciones.map((j) => (
-                <option key={j.id} value={j.id}>
-                  {j.nombre}
+              {unidadRegional
+                ? catalogos.jurisdicciones
+                    .filter((j) => j.unidad_regional === unidadRegional)
+                    .map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.nombre}
+                      </option>
+                    ))
+                : UNIDADES_REGIONALES_TUCUMAN.map((u) => {
+                    const grupo = catalogos.jurisdicciones.filter((j) => j.unidad_regional === u.codigo);
+                    if (grupo.length === 0) return null;
+                    return (
+                      <optgroup key={u.codigo} label={u.etiqueta}>
+                        {grupo.map((j) => (
+                          <option key={j.id} value={j.id}>
+                            {j.nombre}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
+            </select>
+          </label>
+
+          <label className="field">
+            <span className="field-label">Dependencia DGDRyA</span>
+            <select value={dependenciaId} onChange={(e) => setDependenciaId(e.target.value)}>
+              <option value="">Todas las dependencias</option>
+              {catalogos.dependencias.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nombre}
                 </option>
               ))}
             </select>
@@ -1819,6 +1883,25 @@ export const TableroEstadisticaDelictual: React.FC<Props> = ({
                 valorFiltroActivo={cruzadoDelito}
                 onSeleccionarFiltro={(et) => setCruzadoDelito((prev) => (prev === et ? '' : et))}
                 onOcultar={() => toggleSeccion('DELITOS')}
+              />
+            )}
+
+            {/* 1B. UNIDADES REGIONALES */}
+            {seccionesVisibles.REGIONALES && actual.regionales && (
+              <CuadroDinamico
+                titulo="Unidades Regionales"
+                subtitulo="Distribución por Regional Capital, Norte, Sur, Oeste y Este"
+                icono={<MapPin size={18} />}
+                modoGlobal={modoVisual}
+                serieA={actual.regionales}
+                serieB={comp?.regionales}
+                hayComparacion={Boolean(comp)}
+                etiquetaA={rangosEfectivos.etiquetaA}
+                etiquetaB={rangosEfectivos.etiquetaB}
+                colorDefault="#059669"
+                valorFiltroActivo={cruzadoRegional}
+                onSeleccionarFiltro={(et) => setCruzadoRegional((prev) => (prev === et ? '' : et))}
+                onOcultar={() => toggleSeccion('REGIONALES')}
               />
             )}
 
