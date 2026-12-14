@@ -219,6 +219,11 @@ export const api = {
       body: JSON.stringify({ nombre }),
     }),
 
+  eliminarElementoSustraido: (id: number) =>
+    requestJson<{ ok: boolean; id: number; nombre: string }>(`/api/catalogos/elementos-sustraidos/${id}`, {
+      method: 'DELETE',
+    }),
+
   subirPdfDenuncia: (nombre: string, base64: string) =>
     requestJson<{ pdf_nombre: string; pdf_archivo: string }>('/api/procedimientos/pdf', {
       method: 'POST',

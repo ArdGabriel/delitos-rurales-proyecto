@@ -36,17 +36,21 @@ export function calcularFranjaHoraria(horaHm: string): FranjaHoraria | '' {
   if (!/^\d{2}:\d{2}/.test(horaHm)) return '';
   const hh = Number(horaHm.slice(0, 2));
   if (Number.isNaN(hh)) return '';
-  if (hh >= 0 && hh <= 5) return 'MADRUGADA';
-  if (hh >= 6 && hh <= 11) return 'MANANA';
-  if (hh >= 12 && hh <= 18) return 'TARDE';
+  if (hh >= 0 && hh <= 4) return 'MADRUGADA';
+  if (hh >= 5 && hh <= 8) return 'MANANA';
+  if (hh >= 9 && hh <= 12) return 'VESPERTINA';
+  if (hh >= 13 && hh <= 16) return 'SIESTA';
+  if (hh >= 17 && hh <= 19) return 'TARDE';
   return 'NOCHE';
 }
 
 export const ETIQUETAS_FRANJA: Record<FranjaHoraria, string> = {
-  MADRUGADA: 'Madrugada (00:00 a 05:59)',
-  MANANA: 'Mañana (06:00 a 11:59)',
-  TARDE: 'Tarde (12:00 a 18:59)',
-  NOCHE: 'Noche (19:00 a 23:59)',
+  MADRUGADA: 'Madrugada (00:00-04:59)',
+  MANANA: 'Mañana (05:00-08:59)',
+  VESPERTINA: 'Vespertina (09:00-12:59)',
+  SIESTA: 'Siesta (13:00-16:59)',
+  TARDE: 'Tarde (17:00-19:59)',
+  NOCHE: 'Noche (20:00-23:59)',
 };
 
 export function detectarJurisdiccionPorCoords(
@@ -122,7 +126,6 @@ export const OPCIONES_VEHICULOS_UTILIZADOS = [
 
 export const OPCIONES_ARMAS_UTILIZADAS = [
   'Ninguna',
-  'No consta',
   'Arma blanca',
   'Arma casera/tumbera',
   'Arma de fuego',

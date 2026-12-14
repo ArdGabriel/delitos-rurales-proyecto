@@ -6,7 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { getDb } from './db/connection.ts';
+import { getDataDir, getDb, getDbPath } from './db/connection.ts';
 import { catalogosRouter } from './routes/catalogos.ts';
 import { procedimientosRouter } from './routes/procedimientos.ts';
 import { estadisticasRouter } from './routes/estadisticas.ts';
@@ -15,21 +15,43 @@ import { getSetting, requireAuth } from './middleware/auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, '..');
+const ROOT_DIR = fs.existsSync(path.join(process.cwd(), 'package.json'))
+  ? process.cwd()
+  : path.resolve(__dirname, '..');
 
-// Inicializa SQLite, catálogos, vista estadística y usuarios iniciales
+// Inicializa DATA_DIR, SQLite, catálogos, migraciones y usuarios iniciales
 getDb();
 
 const app = express();
-const PORT = Number(process.env.PORT || 3001);
+const PORT = Number(process.env.PORT) || 3001;
+const HOST = process.env.HOST || '0.0.0.0';
+
+// Confiar en cabeceras X-Forwarded-* cuando corre detrás de proxy inverso (Railway / Render)
+app.set('trust proxy', 1);
 
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '30mb' }));
 app.use(cookieParser());
 
-// Pública: verificación rápida del lanzador de escritorio y login / logout / sesión
+// Pública: chequeo de salud 200 OK para Railway / Render y lanzador local
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, app: 'DGDRyA', version: '1.0.2' });
+  try {
+    getDb().prepare('SELECT 1 AS ok').get();
+    res.status(200).json({
+      status: 'ok',
+      ok: true,
+      app: 'DGDRyA',
+      version: '1.0.3',
+      uptime: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    res.status(503).json({
+      status: 'error',
+      ok: false,
+      error: err?.message || 'Base de datos no disponible',
+    });
+  }
 });
 
 app.use('/api/auth', authRouter);
@@ -58,8 +80,9 @@ app.use('/api/ajustes', ajustesRouter);
 // Servir frontend compilado en producción con caché nativa de alta velocidad
 const distCandidates = [
   process.env.DGDRYA_DIST_DIR ? path.resolve(process.env.DGDRYA_DIST_DIR) : '',
-  path.resolve(__dirname, 'dist'),
   path.resolve(ROOT_DIR, 'dist'),
+  path.resolve(__dirname, '../dist'),
+  path.resolve(__dirname, 'dist'),
 ].filter(Boolean);
 const distPath = distCandidates.find((p) => fs.existsSync(p)) || path.resolve(ROOT_DIR, 'dist');
 
@@ -91,10 +114,9 @@ if (fs.existsSync(distPath)) {
   });
 }
 
-const HOST = process.env.HOST || '0.0.0.0';
-
 app.listen(PORT, HOST, () => {
-  console.log(`[DGDRyA Server] API operativa ejecutándose en http://127.0.0.1:${PORT}`);
+  console.log(`[DGDRyA Server] Escuchando en http://${HOST}:${PORT} (local: http://127.0.0.1:${PORT})`);
+  console.log(`[DGDRyA Server] DATA_DIR: ${getDataDir()} | SQLite: ${getDbPath()}`);
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
     for (const iface of nets[name] || []) {

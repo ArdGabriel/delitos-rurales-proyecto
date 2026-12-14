@@ -2,16 +2,8 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getDataDir, getDb, normalizeFechaHora } from '../db/connection.ts';
+import { getDb, getPdfDir, normalizeFechaHora } from '../db/connection.ts';
 import { requireAdmin } from '../middleware/auth.ts';
-
-const PDF_DIR = path.join(getDataDir(), 'pdfs');
-
-function ensurePdfDir(): void {
-  if (!fs.existsSync(PDF_DIR)) {
-    fs.mkdirSync(PDF_DIR, { recursive: true });
-  }
-}
 
 export const procedimientosRouter = Router();
 
@@ -74,7 +66,7 @@ function mapProcedimientoRow(row: any) {
 
 procedimientosRouter.post('/pdf', (req, res) => {
   try {
-    ensurePdfDir();
+    const pdfDir = getPdfDir();
     const nombreOriginal = String(req.body?.nombre || 'denuncia.pdf')
       .replace(/[^\w.\- ()áéíóúÁÉÍÓÚñÑ]/g, '_')
       .slice(0, 180);
@@ -96,7 +88,7 @@ procedimientosRouter.post('/pdf', (req, res) => {
     }
 
     const filename = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.pdf`;
-    fs.writeFileSync(path.join(PDF_DIR, filename), buffer);
+    fs.writeFileSync(path.join(pdfDir, filename), buffer);
 
     res.status(201).json({
       pdf_nombre: nombreOriginal.toLowerCase().endsWith('.pdf') ? nombreOriginal : `${nombreOriginal}.pdf`,
@@ -121,7 +113,7 @@ procedimientosRouter.get('/:id/pdf', (req, res) => {
     }
 
     const safeFile = path.basename(row.pdf_archivo);
-    const fullPath = path.join(PDF_DIR, safeFile);
+    const fullPath = path.join(getPdfDir(), safeFile);
     if (!fs.existsSync(fullPath)) {
       res.status(404).json({ error: 'Archivo PDF no encontrado en el servidor.' });
       return;
@@ -734,9 +726,22 @@ function buildHeaderData(db: ReturnType<typeof getDb>, body: any) {
   }
 
   const dia_semana = body.dia_semana ? String(body.dia_semana).trim() : null;
-  const franja_horaria = ['MADRUGADA', 'MANANA', 'TARDE', 'NOCHE'].includes(body.franja_horaria)
+  const FRANJAS_VALIDAS = ['MADRUGADA', 'MANANA', 'VESPERTINA', 'SIESTA', 'TARDE', 'NOCHE'];
+  let franja_horaria: string | null = FRANJAS_VALIDAS.includes(body.franja_horaria)
     ? body.franja_horaria
     : null;
+  if (!franja_horaria && fecha_hora) {
+    const timePart = String(fecha_hora).split(/[T ]/)[1] || '';
+    const hh = Number(timePart.slice(0, 2));
+    if (timePart.length >= 2 && Number.isFinite(hh)) {
+      if (hh <= 4) franja_horaria = 'MADRUGADA';
+      else if (hh <= 8) franja_horaria = 'MANANA';
+      else if (hh <= 12) franja_horaria = 'VESPERTINA';
+      else if (hh <= 16) franja_horaria = 'SIESTA';
+      else if (hh <= 19) franja_horaria = 'TARDE';
+      else franja_horaria = 'NOCHE';
+    }
+  }
   const lugar_hecho_id = body.lugar_hecho_id ? Number(body.lugar_hecho_id) : null;
   const detalle_lugar_id = body.detalle_lugar_id ? Number(body.detalle_lugar_id) : null;
 
@@ -754,9 +759,12 @@ function buildHeaderData(db: ReturnType<typeof getDb>, body: any) {
   const desc_vehiculos_utilizados = body.desc_vehiculos_utilizados
     ? String(body.desc_vehiculos_utilizados).trim()
     : null;
-  const armas_utilizadas = Array.isArray(body.armas_utilizadas)
-    ? JSON.stringify(body.armas_utilizadas)
+  const armasLimpias = Array.isArray(body.armas_utilizadas)
+    ? body.armas_utilizadas
+        .map((a: unknown) => String(a || '').trim())
+        .filter((a: string) => Boolean(a) && a.toLowerCase() !== 'no consta')
     : null;
+  const armas_utilizadas = armasLimpias ? JSON.stringify(armasLimpias) : null;
   const detalle_arma = body.detalle_arma ? String(body.detalle_arma).trim() : null;
   const detalle_elementos_sustraidos = body.detalle_elementos_sustraidos
     ? String(body.detalle_elementos_sustraidos).trim()
@@ -1052,7 +1060,7 @@ procedimientosRouter.delete('/:id', requireAdmin, (req, res) => {
     }
 
     if (prev?.pdf_archivo) {
-      const p = path.join(PDF_DIR, path.basename(prev.pdf_archivo));
+      const p = path.join(getPdfDir(), path.basename(prev.pdf_archivo));
       if (fs.existsSync(p)) {
         try {
           fs.unlinkSync(p);

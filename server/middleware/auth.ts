@@ -37,22 +37,45 @@ export function setSetting(clave: string, valor: string): void {
     .run(clave, valor);
 }
 
+const DEV_FALLBACK_JWT_SECRET = 'dgdrya-local-dev-fallback-secret-change-in-cloud-2026';
+let jwtWarnedInProd = false;
+
 function getJwtSecret(): string {
-  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
-  let s = getSetting('jwt_secret');
-  if (!s) {
-    s = crypto.randomBytes(48).toString('hex');
-    setSetting('jwt_secret', s);
+  const envSecret = process.env.JWT_SECRET?.trim();
+  if (envSecret) return envSecret;
+
+  if (process.env.NODE_ENV === 'production' && !jwtWarnedInProd) {
+    jwtWarnedInProd = true;
+    console.warn(
+      '[DGDRyA Auth] Aviso: JWT_SECRET no está definido en variables de entorno; usando secreto local persistido en DATA_DIR. Defina JWT_SECRET en Railway/Render.'
+    );
   }
-  return s;
+
+  try {
+    let s = getSetting('jwt_secret');
+    if (!s) {
+      s = crypto.randomBytes(48).toString('hex');
+      setSetting('jwt_secret', s);
+    }
+    return s;
+  } catch {
+    return DEV_FALLBACK_JWT_SECRET;
+  }
 }
 
-export function emitirSesion(res: Response, userId: number): void {
+export function esRequestHttps(req: Request): boolean {
+  if (process.env.COOKIE_SECURE === 'true') return true;
+  if (process.env.COOKIE_SECURE === 'false') return false;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return Boolean(req.secure || proto === 'https');
+}
+
+export function emitirSesion(res: Response, userId: number, req?: Request): void {
   const token = jwt.sign({ uid: userId }, getJwtSecret(), { expiresIn: `${SESSION_HOURS}h` });
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production' && process.env.COOKIE_SECURE === 'true',
+    secure: req ? esRequestHttps(req) : process.env.COOKIE_SECURE === 'true',
     maxAge: SESSION_HOURS * 3600 * 1000,
     path: '/',
   });

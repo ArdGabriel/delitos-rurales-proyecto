@@ -3,14 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "description": "Sistema de Registro Operativo, Mapa Delictivo y Estadísticas - Dirección General de Delitos Rurales y Ambientales (DGDRyA)",
   "scripts": {
     "dev": "concurrently -k -n SERVER,CLIENT -c blue,green \"tsx watch server/index.ts\" \"vite\"",
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",
-    "build": "vite build",
+    "build": "node scripts/build.mjs",
     "build:installer": "node installer/build-installer.mjs",
-    "start": "tsx server/index.ts",
+    "start": "node scripts/start.mjs",
     "db:init": "tsx server/db/init.ts"
   },
   "dependencies": {

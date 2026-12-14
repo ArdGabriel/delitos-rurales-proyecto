@@ -26,7 +26,7 @@ export function ejecutarMigraciones(db: DatabaseSync): void {
     ['dia_semana', 'VARCHAR(12)'],
     [
       'franja_horaria',
-      "VARCHAR(12) CHECK (franja_horaria IS NULL OR franja_horaria IN ('MADRUGADA', 'MANANA', 'TARDE', 'NOCHE'))",
+      "VARCHAR(20) CHECK (franja_horaria IS NULL OR franja_horaria IN ('MADRUGADA', 'MANANA', 'VESPERTINA', 'SIESTA', 'TARDE', 'NOCHE'))",
     ],
     ['lugar_hecho_id', 'INT REFERENCES cat_lugares_hecho(id)'],
     ['detalle_lugar_id', 'INT REFERENCES cat_detalles_lugar(id)'],
@@ -55,6 +55,71 @@ export function ejecutarMigraciones(db: DatabaseSync): void {
   ]);
 
   asegurarColumnas(db, 'cat_jurisdicciones', [['unidad_regional', 'VARCHAR(40)']]);
+
+  // Ampliar CHECK de franja_horaria en bases existentes para admitir las 6 franjas oficiales (incluyendo VESPERTINA y SIESTA)
+  const ddlRow = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'procedimientos'")
+    .get() as { sql?: string } | undefined;
+  if (ddlRow?.sql && ddlRow.sql.includes("'MADRUGADA'") && !ddlRow.sql.includes("'VESPERTINA'")) {
+    db.exec(`
+      BEGIN;
+      ALTER TABLE procedimientos ADD COLUMN franja_horaria_v2 VARCHAR(20) CHECK (
+        franja_horaria_v2 IS NULL OR franja_horaria_v2 IN ('MADRUGADA', 'MANANA', 'VESPERTINA', 'SIESTA', 'TARDE', 'NOCHE')
+      );
+      UPDATE procedimientos SET franja_horaria_v2 = franja_horaria;
+      ALTER TABLE procedimientos DROP COLUMN franja_horaria;
+      ALTER TABLE procedimientos RENAME COLUMN franja_horaria_v2 TO franja_horaria;
+      COMMIT;
+    `);
+  }
+
+  // Recalcular franja_horaria según los 6 rangos oficiales cuando exista hora en fecha_hora y limpiar 'No consta' en armas_utilizadas
+  const filasMigrar = db
+    .prepare('SELECT id, fecha_hora, franja_horaria, armas_utilizadas FROM procedimientos')
+    .all() as Array<{
+    id: number;
+    fecha_hora: string | null;
+    franja_horaria: string | null;
+    armas_utilizadas: string | null;
+  }>;
+
+  if (filasMigrar.length > 0) {
+    const updFranja = db.prepare('UPDATE procedimientos SET franja_horaria = ? WHERE id = ?');
+    const updArmas = db.prepare('UPDATE procedimientos SET armas_utilizadas = ? WHERE id = ?');
+
+    for (const row of filasMigrar) {
+      const timePart = String(row.fecha_hora || '').split(/[T ]/)[1] || '';
+      const hh = Number(timePart.slice(0, 2));
+      if (timePart.length >= 2 && Number.isFinite(hh)) {
+        let nuevaFranja: string;
+        if (hh <= 4) nuevaFranja = 'MADRUGADA';
+        else if (hh <= 8) nuevaFranja = 'MANANA';
+        else if (hh <= 12) nuevaFranja = 'VESPERTINA';
+        else if (hh <= 16) nuevaFranja = 'SIESTA';
+        else if (hh <= 19) nuevaFranja = 'TARDE';
+        else nuevaFranja = 'NOCHE';
+
+        if (row.franja_horaria !== nuevaFranja) {
+          updFranja.run(nuevaFranja, Number(row.id));
+        }
+      }
+
+      if (row.armas_utilizadas && row.armas_utilizadas.toLowerCase().includes('no consta')) {
+        try {
+          const arr = JSON.parse(row.armas_utilizadas);
+          if (Array.isArray(arr)) {
+            const limpias = arr
+              .map((x) => String(x || '').trim())
+              .filter((x) => Boolean(x) && x.toLowerCase() !== 'no consta');
+            const finalArr = limpias.length > 0 ? limpias : ['Ninguna'];
+            updArmas.run(JSON.stringify(finalArr), Number(row.id));
+          }
+        } catch {
+          // ignorar si no es JSON
+        }
+      }
+    }
+  }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS solicitudes_recuperacion_clave (

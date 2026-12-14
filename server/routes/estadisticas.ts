@@ -752,27 +752,49 @@ function resolverEtiquetaRegional(urRaw: unknown): { label: string; color: strin
   return { label: ur ? ur.replace(/^UNIDAD\s+/i, '') : 'Sin regional asignada', color: '#64748B' };
 }
 
-function resolverFranjaKey(franjaRaw: unknown, fechaHoraRaw: unknown): 'MADRUGADA' | 'MANANA' | 'TARDE' | 'NOCHE' | 'SIN_DATO' {
+type ClaveFranja = 'MADRUGADA' | 'MANANA' | 'VESPERTINA' | 'SIESTA' | 'TARDE' | 'NOCHE' | 'SIN_DATO';
+
+function resolverFranjaKey(franjaRaw: unknown, fechaHoraRaw: unknown): ClaveFranja {
   const fh = String(franjaRaw || '');
-  if (fh === 'MADRUGADA' || fh === 'MANANA' || fh === 'TARDE' || fh === 'NOCHE') return fh;
+  if (
+    fh === 'MADRUGADA' ||
+    fh === 'MANANA' ||
+    fh === 'VESPERTINA' ||
+    fh === 'SIESTA' ||
+    fh === 'TARDE' ||
+    fh === 'NOCHE'
+  ) {
+    return fh;
+  }
   const timePart = String(fechaHoraRaw || '').split(/[T ]/)[1] || '';
   const hh = Number(timePart.slice(0, 2));
   if (timePart.length >= 2 && Number.isFinite(hh)) {
-    if (hh < 6) return 'MADRUGADA';
-    if (hh < 12) return 'MANANA';
-    if (hh < 19) return 'TARDE';
+    if (hh <= 4) return 'MADRUGADA';
+    if (hh <= 8) return 'MANANA';
+    if (hh <= 12) return 'VESPERTINA';
+    if (hh <= 16) return 'SIESTA';
+    if (hh <= 19) return 'TARDE';
     return 'NOCHE';
   }
   return 'SIN_DATO';
 }
 
-const ETIQUETA_FRANJA_MAP: Record<string, string> = {
-  MADRUGADA: 'Madrugada (00:00 a 05:59)',
-  MANANA: 'Mañana (06:00 a 11:59)',
-  TARDE: 'Tarde (12:00 a 18:59)',
-  NOCHE: 'Noche (19:00 a 23:59)',
+const ETIQUETA_FRANJA_MAP: Record<ClaveFranja, string> = {
+  MADRUGADA: 'Madrugada (00:00-04:59)',
+  MANANA: 'Mañana (05:00-08:59)',
+  VESPERTINA: 'Vespertina (09:00-12:59)',
+  SIESTA: 'Siesta (13:00-16:59)',
+  TARDE: 'Tarde (17:00-19:59)',
+  NOCHE: 'Noche (20:00-23:59)',
   SIN_DATO: 'Sin hora especificada',
 };
+
+function normalizarArmasEstadistica(raw: unknown): string[] {
+  const armas = parseArrayJsonSafe(raw)
+    .map((a) => String(a || '').trim())
+    .filter((a) => Boolean(a) && a.toLowerCase() !== 'no consta' && a.toLowerCase() !== 'ninguna / no consta');
+  return armas.length === 0 ? ['Ninguna'] : armas;
+}
 
 function calcularEstadisticaPeriodo(
   db: ReturnType<typeof getDb>,
@@ -849,8 +871,7 @@ function calcularEstadisticaPeriodo(
       if (lug !== cruzados.lugarLabel) return false;
     }
     if (cruzados?.armaLabel) {
-      const armas = parseArrayJsonSafe(r.armas_utilizadas);
-      const lista = armas.length === 0 ? ['Ninguna / No consta'] : armas;
+      const lista = normalizarArmasEstadistica(r.armas_utilizadas);
       if (!lista.includes(cruzados.armaLabel)) return false;
     }
     if (cruzados?.vehiculoLabel) {
@@ -873,9 +894,11 @@ function calcularEstadisticaPeriodo(
   let activos = 0;
   let archivados = 0;
 
-  const franjaCounts: Record<string, number> = {
+  const franjaCounts: Record<ClaveFranja, number> = {
     MADRUGADA: 0,
     MANANA: 0,
+    VESPERTINA: 0,
+    SIESTA: 0,
     TARDE: 0,
     NOCHE: 0,
     SIN_DATO: 0,
@@ -924,22 +947,9 @@ function calcularEstadisticaPeriodo(
     else if (r.estado_hecho === 'ARCHIVADO') archivados++;
     else activos++;
 
-    // 1. Franja Horaria (con inferencia automática desde la hora si falta)
-    const fh = String(r.franja_horaria || '');
-    if (fh && fh in franjaCounts) {
-      franjaCounts[fh] += 1;
-    } else {
-      const timePart = String(r.fecha_hora || '').split(/[T ]/)[1] || '';
-      const hh = Number(timePart.slice(0, 2));
-      if (timePart.length >= 2 && Number.isFinite(hh)) {
-        if (hh < 6) franjaCounts.MADRUGADA += 1;
-        else if (hh < 12) franjaCounts.MANANA += 1;
-        else if (hh < 19) franjaCounts.TARDE += 1;
-        else franjaCounts.NOCHE += 1;
-      } else {
-        franjaCounts.SIN_DATO += 1;
-      }
-    }
+    // 1. Franja Horaria (6 franjas oficiales con inferencia automática desde la hora)
+    const fKey = resolverFranjaKey(r.franja_horaria, r.fecha_hora);
+    franjaCounts[fKey] += 1;
 
     // 2. Lugar del hecho y Detalle
     const lug = String(r.lugar_hecho_nombre || 'Ámbito rural / Sin especificar');
@@ -965,14 +975,10 @@ function calcularEstadisticaPeriodo(
       color: colorPin,
     });
 
-    // 4. Arma utilizada
-    const armas = parseArrayJsonSafe(r.armas_utilizadas);
-    if (armas.length === 0) {
-      armaMap.set('Ninguna / No consta', { count: (armaMap.get('Ninguna / No consta')?.count || 0) + 1 });
-    } else {
-      for (const a of armas) {
-        armaMap.set(a, { count: (armaMap.get(a)?.count || 0) + 1 });
-      }
+    // 4. Arma utilizada (sin "No consta")
+    const armas = normalizarArmasEstadistica(r.armas_utilizadas);
+    for (const a of armas) {
+      armaMap.set(a, { count: (armaMap.get(a)?.count || 0) + 1 });
     }
 
     // 5. Vehículo utilizado
@@ -1142,10 +1148,12 @@ function calcularEstadisticaPeriodo(
 
   const denom = Math.max(1, total);
   const franjaHoraria: ItemConteo[] = [
-    { etiqueta: 'Madrugada (00:00 a 05:59)', cantidad: franjaCounts.MADRUGADA, porcentaje: Math.round((franjaCounts.MADRUGADA / denom) * 1000) / 10, color: '#6366F1' },
-    { etiqueta: 'Mañana (06:00 a 11:59)', cantidad: franjaCounts.MANANA, porcentaje: Math.round((franjaCounts.MANANA / denom) * 1000) / 10, color: '#0EA5E9' },
-    { etiqueta: 'Tarde (12:00 a 18:59)', cantidad: franjaCounts.TARDE, porcentaje: Math.round((franjaCounts.TARDE / denom) * 1000) / 10, color: '#F59E0B' },
-    { etiqueta: 'Noche (19:00 a 23:59)', cantidad: franjaCounts.NOCHE, porcentaje: Math.round((franjaCounts.NOCHE / denom) * 1000) / 10, color: '#1E293B' },
+    { etiqueta: 'Madrugada (00:00-04:59)', cantidad: franjaCounts.MADRUGADA, porcentaje: Math.round((franjaCounts.MADRUGADA / denom) * 1000) / 10, color: '#6366F1' },
+    { etiqueta: 'Mañana (05:00-08:59)', cantidad: franjaCounts.MANANA, porcentaje: Math.round((franjaCounts.MANANA / denom) * 1000) / 10, color: '#0EA5E9' },
+    { etiqueta: 'Vespertina (09:00-12:59)', cantidad: franjaCounts.VESPERTINA, porcentaje: Math.round((franjaCounts.VESPERTINA / denom) * 1000) / 10, color: '#14B8A6' },
+    { etiqueta: 'Siesta (13:00-16:59)', cantidad: franjaCounts.SIESTA, porcentaje: Math.round((franjaCounts.SIESTA / denom) * 1000) / 10, color: '#EAB308' },
+    { etiqueta: 'Tarde (17:00-19:59)', cantidad: franjaCounts.TARDE, porcentaje: Math.round((franjaCounts.TARDE / denom) * 1000) / 10, color: '#F97316' },
+    { etiqueta: 'Noche (20:00-23:59)', cantidad: franjaCounts.NOCHE, porcentaje: Math.round((franjaCounts.NOCHE / denom) * 1000) / 10, color: '#1E293B' },
     ...(franjaCounts.SIN_DATO > 0
       ? [{ etiqueta: 'Sin hora especificada', cantidad: franjaCounts.SIN_DATO, porcentaje: Math.round((franjaCounts.SIN_DATO / denom) * 1000) / 10, color: '#94A3B8' }]
       : []),

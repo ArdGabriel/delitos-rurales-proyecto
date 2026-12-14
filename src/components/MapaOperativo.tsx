@@ -28,8 +28,10 @@ import {
 } from 'lucide-react';
 import {
   CatalogosPayload,
+  colorRegional,
   EstadoHecho,
   etiquetaRegional,
+  ordenRegional,
   ProcedimientoResumen,
   UNIDADES_REGIONALES_TUCUMAN,
 } from '../types/domain';
@@ -365,7 +367,7 @@ export const MapaOperativo: React.FC<Props> = ({
       .catch((err) => console.warn('No se pudo cargar jurisdicciones GeoJSON:', err));
   }, []);
 
-  // Todas las Comisarías de la Regional elegida en el borrador (ordenadas naturalmente)
+  // Todas las Comisarías de la Regional elegida en el borrador, ordenadas por Regional (Capital -> Oeste -> Norte -> Sur -> Este) y luego naturalmente
   const comisariasDeRegionalBorrador = useMemo(() => {
     if (!jurisdiccionesGeo) return [];
     return jurisdiccionesGeo.features
@@ -373,9 +375,16 @@ export const MapaOperativo: React.FC<Props> = ({
       .map((f) => ({
         nombre: f.properties.nombre,
         etiqueta: formatearNombreComisaria(f.properties.nombre),
+        unidadRegional: f.properties.unidad_regional,
+        etiquetaUr: etiquetaRegional(f.properties.unidad_regional) || f.properties.unidad_regional,
+        colorUr: colorRegional(f.properties.unidad_regional),
         regionalCorta: etiquetaRegional(f.properties.unidad_regional).replace(/^Regional\s+/i, ''),
       }))
-      .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es', { numeric: true, sensitivity: 'base' }));
+      .sort((a, b) => {
+        const ordDiff = ordenRegional(a.unidadRegional) - ordenRegional(b.unidadRegional);
+        if (ordDiff !== 0) return ordDiff;
+        return a.etiqueta.localeCompare(b.etiqueta, 'es', { numeric: true, sensitivity: 'base' });
+      });
   }, [jurisdiccionesGeo, borradorFiltros.regional]);
 
   // Lista filtrada por el buscador rápido "Buscar comisaría..."
@@ -386,9 +395,46 @@ export const MapaOperativo: React.FC<Props> = ({
       (item) =>
         normalizarTextoSinTildes(item.etiqueta).includes(q) ||
         normalizarTextoSinTildes(item.nombre).includes(q) ||
-        normalizarTextoSinTildes(item.regionalCorta).includes(q)
+        normalizarTextoSinTildes(item.etiquetaUr).includes(q)
     );
   }, [comisariasDeRegionalBorrador, busquedaComisaria]);
+
+  // Agrupación visual por Regional: Regional Capital -> Regional Oeste -> Regional Norte -> Regional Sur -> Regional Este
+  const gruposComisariasDisponibles = useMemo(() => {
+    const mapa = new Map<
+      string,
+      {
+        codigo: string;
+        etiqueta: string;
+        color: string;
+        items: typeof comisariasDisponibles;
+      }
+    >();
+
+    for (const ur of UNIDADES_REGIONALES_TUCUMAN) {
+      mapa.set(ur.codigo, {
+        codigo: ur.codigo,
+        etiqueta: ur.etiqueta,
+        color: ur.color,
+        items: [],
+      });
+    }
+
+    for (const item of comisariasDisponibles) {
+      const key = item.unidadRegional || 'OTRA';
+      if (!mapa.has(key)) {
+        mapa.set(key, {
+          codigo: key,
+          etiqueta: item.etiquetaUr || 'Otras jurisdicciones',
+          color: item.colorUr,
+          items: [],
+        });
+      }
+      mapa.get(key)!.items.push(item);
+    }
+
+    return Array.from(mapa.values()).filter((g) => g.items.length > 0);
+  }, [comisariasDisponibles]);
 
   // Resolver IDs de jurisdicción cuando se filtran comisarías específicas
   const jurisdiccionIdsActivos = useMemo(() => {
@@ -1016,6 +1062,38 @@ export const MapaOperativo: React.FC<Props> = ({
     }));
   };
 
+  const toggleGrupoRegionalBorrador = (codigoRegional: string) => {
+    const todosNombres = comisariasDeRegionalBorrador.map((c) => c.nombre);
+    const nombresGrupo = comisariasDeRegionalBorrador
+      .filter((c) => c.unidadRegional === codigoRegional)
+      .map((c) => c.nombre);
+    if (nombresGrupo.length === 0) return;
+
+    setBorradorFiltros((prev) => {
+      const actuales = prev.ningunaComisaria
+        ? new Set<string>()
+        : prev.comisariasNombres.length === 0
+          ? new Set(todosNombres)
+          : new Set(prev.comisariasNombres);
+
+      const todasDelGrupoActivas = nombresGrupo.every((n) => actuales.has(n));
+      if (todasDelGrupoActivas) {
+        for (const n of nombresGrupo) actuales.delete(n);
+      } else {
+        for (const n of nombresGrupo) actuales.add(n);
+      }
+
+      const siguiente = Array.from(actuales);
+      if (siguiente.length === 0) {
+        return { ...prev, comisariasNombres: [], ningunaComisaria: true };
+      }
+      if (todosNombres.length > 0 && siguiente.length >= todosNombres.length) {
+        return { ...prev, comisariasNombres: [], ningunaComisaria: false };
+      }
+      return { ...prev, comisariasNombres: siguiente, ningunaComisaria: false };
+    });
+  };
+
   const toggleComisariaBorrador = (nombre: string) => {
     const todosNombres = comisariasDeRegionalBorrador.map((c) => c.nombre);
     setBorradorFiltros((prev) => {
@@ -1604,32 +1682,62 @@ export const MapaOperativo: React.FC<Props> = ({
                             </div>
                           </div>
                           <div className="flt-switch-list">
-                            {comisariasDisponibles.length === 0 ? (
+                            {gruposComisariasDisponibles.length === 0 ? (
                               <div style={{ padding: 14, textAlign: 'center', fontSize: '0.78rem', color: 'var(--text-3)' }}>
                                 Sin coincidencias para “{busquedaComisaria}”
                               </div>
                             ) : (
-                              comisariasDisponibles.map((item) => {
-                                const activa = estaComisariaSeleccionadaBorrador(item.nombre);
+                              gruposComisariasDisponibles.map((grupo) => {
+                                const activasGrupo = grupo.items.filter((it) =>
+                                  estaComisariaSeleccionadaBorrador(it.nombre)
+                                ).length;
+                                const todasActivas = activasGrupo === grupo.items.length;
                                 return (
-                                  <button
-                                    key={item.nombre}
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={activa}
-                                    className={`flt-switch-row${activa ? ' on' : ''}`}
-                                    onClick={() => toggleComisariaBorrador(item.nombre)}
-                                  >
-                                    <span className="flt-toggle" aria-hidden="true">
-                                      <span className="flt-toggle-knob" />
-                                    </span>
-                                    <span className="flt-switch-name" title={item.nombre}>
-                                      {item.etiqueta}
-                                    </span>
-                                    {!borradorFiltros.regional && item.regionalCorta && (
-                                      <span className="flt-switch-ur">{item.regionalCorta}</span>
-                                    )}
-                                  </button>
+                                  <div key={grupo.codigo} className="flt-regional-group">
+                                    <div className="flt-regional-head">
+                                      <span className="flt-regional-title">
+                                        <span
+                                          className="flt-regional-dot"
+                                          style={{ background: grupo.color }}
+                                          aria-hidden="true"
+                                        />
+                                        <span>{grupo.etiqueta}</span>
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className={`flt-regional-toggle${todasActivas ? ' all-on' : ''}`}
+                                        onClick={() => toggleGrupoRegionalBorrador(grupo.codigo)}
+                                        title={
+                                          todasActivas
+                                            ? `Desmarcar todas las de ${grupo.etiqueta}`
+                                            : `Marcar todas las de ${grupo.etiqueta}`
+                                        }
+                                      >
+                                        {activasGrupo}/{grupo.items.length}
+                                      </button>
+                                    </div>
+
+                                    {grupo.items.map((item) => {
+                                      const activa = estaComisariaSeleccionadaBorrador(item.nombre);
+                                      return (
+                                        <button
+                                          key={item.nombre}
+                                          type="button"
+                                          role="switch"
+                                          aria-checked={activa}
+                                          className={`flt-switch-row${activa ? ' on' : ''}`}
+                                          onClick={() => toggleComisariaBorrador(item.nombre)}
+                                        >
+                                          <span className="flt-toggle" aria-hidden="true">
+                                            <span className="flt-toggle-knob" />
+                                          </span>
+                                          <span className="flt-switch-name" title={item.nombre}>
+                                            {item.etiqueta}
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
                                 );
                               })
                             )}
@@ -1795,7 +1903,7 @@ export const MapaOperativo: React.FC<Props> = ({
                       </div>
 
                       <div className="flt-switch-list">
-                        {comisariasDisponibles.length === 0 ? (
+                        {gruposComisariasDisponibles.length === 0 ? (
                           <div
                             style={{
                               padding: '18px 12px',
@@ -1807,27 +1915,57 @@ export const MapaOperativo: React.FC<Props> = ({
                             No se encontraron comisarías para “{busquedaComisaria}”.
                           </div>
                         ) : (
-                          comisariasDisponibles.map((item) => {
-                            const activa = estaComisariaSeleccionadaBorrador(item.nombre);
+                          gruposComisariasDisponibles.map((grupo) => {
+                            const activasGrupo = grupo.items.filter((it) =>
+                              estaComisariaSeleccionadaBorrador(it.nombre)
+                            ).length;
+                            const todasActivas = activasGrupo === grupo.items.length;
                             return (
-                              <button
-                                key={item.nombre}
-                                type="button"
-                                role="switch"
-                                aria-checked={activa}
-                                className={`flt-switch-row${activa ? ' on' : ''}`}
-                                onClick={() => toggleComisariaBorrador(item.nombre)}
-                              >
-                                <span className="flt-toggle" aria-hidden="true">
-                                  <span className="flt-toggle-knob" />
-                                </span>
-                                <span className="flt-switch-name" title={item.nombre}>
-                                  {item.etiqueta}
-                                </span>
-                                {!borradorFiltros.regional && item.regionalCorta && (
-                                  <span className="flt-switch-ur">{item.regionalCorta}</span>
-                                )}
-                              </button>
+                              <div key={grupo.codigo} className="flt-regional-group">
+                                <div className="flt-regional-head">
+                                  <span className="flt-regional-title">
+                                    <span
+                                      className="flt-regional-dot"
+                                      style={{ background: grupo.color }}
+                                      aria-hidden="true"
+                                    />
+                                    <span>{grupo.etiqueta}</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className={`flt-regional-toggle${todasActivas ? ' all-on' : ''}`}
+                                    onClick={() => toggleGrupoRegionalBorrador(grupo.codigo)}
+                                    title={
+                                      todasActivas
+                                        ? `Desmarcar todas las de ${grupo.etiqueta}`
+                                        : `Marcar todas las de ${grupo.etiqueta}`
+                                    }
+                                  >
+                                    {activasGrupo}/{grupo.items.length}
+                                  </button>
+                                </div>
+
+                                {grupo.items.map((item) => {
+                                  const activa = estaComisariaSeleccionadaBorrador(item.nombre);
+                                  return (
+                                    <button
+                                      key={item.nombre}
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={activa}
+                                      className={`flt-switch-row${activa ? ' on' : ''}`}
+                                      onClick={() => toggleComisariaBorrador(item.nombre)}
+                                    >
+                                      <span className="flt-toggle" aria-hidden="true">
+                                        <span className="flt-toggle-knob" />
+                                      </span>
+                                      <span className="flt-switch-name" title={item.nombre}>
+                                        {item.etiqueta}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             );
                           })
                         )}
@@ -2449,7 +2587,14 @@ export const MapaOperativo: React.FC<Props> = ({
                                 <span className="cell-secondary">{etiquetaRegional(r.unidad_regional)}</span>
                               )}
                             </td>
-                            <td>{r.dependencia_nombre || '—'}</td>
+                            <td>
+                              <span>{r.dependencia_nombre || '—'}</span>
+                              {esAdmin && r.usuario_carga && (
+                                <span className="cell-secondary" title="Operador que cargó el registro">
+                                  Cargó: {r.usuario_carga}
+                                </span>
+                              )}
+                            </td>
                             <td>{r.direccion_hecho || r.localidad_paraje || '—'}</td>
                             <td>
                               <span className={est.classes}>{est.label}</span>

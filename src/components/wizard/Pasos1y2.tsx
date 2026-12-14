@@ -53,6 +53,7 @@ export interface EstadoPaso2 {
 
 interface PropsPaso1 {
   catalogos: CatalogosPayload;
+  esAdmin?: boolean;
   datos: EstadoPaso1;
   onAbrirMapa?: () => void;
   onChange: (parcial: Partial<EstadoPaso1>) => void;
@@ -61,6 +62,7 @@ interface PropsPaso1 {
 
 export const Paso1Hecho: React.FC<PropsPaso1> = ({
   catalogos,
+  esAdmin = false,
   datos,
   onAbrirMapa,
   onChange,
@@ -361,7 +363,7 @@ export const Paso1Hecho: React.FC<PropsPaso1> = ({
 
         <div className="field">
           <span className="field-label">Detalle del lugar</span>
-          <div className="field-with-plus">
+          <div className={esAdmin ? 'field-with-plus' : undefined}>
             <select
               value={datos.detalle_lugar_id}
               onChange={(e) =>
@@ -375,17 +377,19 @@ export const Paso1Hecho: React.FC<PropsPaso1> = ({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className="btn icon"
-              onClick={() => setAgregandoDetalle((v) => !v)}
-              aria-label="Agregar nuevo detalle del lugar"
-              title="Agregar opción al catálogo"
-            >
-              <Plus size={16} aria-hidden="true" />
-            </button>
+            {esAdmin && (
+              <button
+                type="button"
+                className="btn icon"
+                onClick={() => setAgregandoDetalle((v) => !v)}
+                aria-label="Agregar nuevo detalle del lugar"
+                title="Agregar opción al catálogo (Admin)"
+              >
+                <Plus size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
-          {agregandoDetalle && (
+          {esAdmin && agregandoDetalle && (
             <div className="field-with-plus" style={{ marginTop: 6 }}>
               <input
                 type="text"
@@ -462,6 +466,7 @@ export const Paso1Hecho: React.FC<PropsPaso1> = ({
 
 interface PropsPaso2 {
   catalogos: CatalogosPayload;
+  esAdmin?: boolean;
   datos: EstadoPaso2;
   onChange: (parcial: Partial<EstadoPaso2>) => void;
   onRecargarCatalogos: () => Promise<void>;
@@ -469,6 +474,7 @@ interface PropsPaso2 {
 
 export const Paso2Delito: React.FC<PropsPaso2> = ({
   catalogos,
+  esAdmin = false,
   datos,
   onChange,
   onRecargarCatalogos,
@@ -520,7 +526,17 @@ export const Paso2Delito: React.FC<PropsPaso2> = ({
   };
 
   const toggleLista = (campo: 'vehiculos_utilizados' | 'armas_utilizadas', valor: string) => {
-    const actual = datos[campo];
+    const actual = datos[campo].filter((x) => !(campo === 'armas_utilizadas' && x.toLowerCase() === 'no consta'));
+    if (campo === 'armas_utilizadas') {
+      if (actual.includes(valor)) {
+        onChange({ armas_utilizadas: actual.filter((x) => x !== valor) });
+      } else if (valor === 'Ninguna') {
+        onChange({ armas_utilizadas: ['Ninguna'] });
+      } else {
+        onChange({ armas_utilizadas: [...actual.filter((x) => x !== 'Ninguna'), valor] });
+      }
+      return;
+    }
     onChange({
       [campo]: actual.includes(valor) ? actual.filter((x) => x !== valor) : [...actual, valor],
     });
@@ -539,7 +555,7 @@ export const Paso2Delito: React.FC<PropsPaso2> = ({
           <span className="field-label">
             Delito cometido<span className="req">*</span>
           </span>
-          <div className="field-with-plus">
+          <div className={esAdmin ? 'field-with-plus' : undefined}>
             <select
               value={datos.delito_id}
               onChange={(e) => {
@@ -560,17 +576,20 @@ export const Paso2Delito: React.FC<PropsPaso2> = ({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className="btn icon"
-              onClick={() => setAgregandoDelito((v) => !v)}
-              aria-label="Agregar nuevo delito"
-            >
-              <Plus size={16} aria-hidden="true" />
-            </button>
+            {esAdmin && (
+              <button
+                type="button"
+                className="btn icon"
+                onClick={() => setAgregandoDelito((v) => !v)}
+                aria-label="Agregar nuevo delito"
+                title="Agregar nuevo delito al catálogo (Admin)"
+              >
+                <Plus size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
 
-          {agregandoDelito && (
+          {esAdmin && agregandoDelito && (
             <div className="entry-row" style={{ marginTop: 6 }}>
               <input
                 type="text"
@@ -601,7 +620,7 @@ export const Paso2Delito: React.FC<PropsPaso2> = ({
           <span className="field-label">
             Modus operandi<span className="req">*</span>
           </span>
-          <div className="field-with-plus">
+          <div className={esAdmin ? 'field-with-plus' : undefined}>
             <select
               value={datos.modus_operandi_id}
               disabled={!datos.delito_id}
@@ -618,18 +637,21 @@ export const Paso2Delito: React.FC<PropsPaso2> = ({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className="btn icon"
-              disabled={!datos.delito_id}
-              onClick={() => setAgregandoModus((v) => !v)}
-              aria-label="Agregar nuevo modus operandi"
-            >
-              <Plus size={16} aria-hidden="true" />
-            </button>
+            {esAdmin && (
+              <button
+                type="button"
+                className="btn icon"
+                disabled={!datos.delito_id}
+                onClick={() => setAgregandoModus((v) => !v)}
+                aria-label="Agregar nuevo modus operandi"
+                title="Agregar nuevo modus operandi al catálogo (Admin)"
+              >
+                <Plus size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
 
-          {agregandoModus && datos.delito_id && (
+          {esAdmin && agregandoModus && datos.delito_id && (
             <div className="field-with-plus" style={{ marginTop: 6 }}>
               <input
                 type="text"

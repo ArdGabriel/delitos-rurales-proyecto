@@ -340,9 +340,14 @@ export const AdministracionUsuarios: React.FC<Props> = ({
               value={rol}
               onChange={(e) => setRol(e.target.value as 'ADMIN' | 'USUARIO')}
             >
-              <option value="USUARIO">Usuario (Operador)</option>
-              <option value="ADMIN">Administrador (Acceso total)</option>
+              <option value="USUARIO">Operador (Registrar datos, visualizar e informes PDF)</option>
+              <option value="ADMIN">Administrador (Supervisión general y control total)</option>
             </select>
+            <span className="field-hint">
+              {rol === 'USUARIO'
+                ? 'Puede registrar hechos/procedimientos, consultar Mapa y Libro y emitir Informes Estadísticos PDF.'
+                : 'Supervisa cargas de operadores, edita/elimina registros, gestiona Elementos Sustraídos, Catálogos y Usuarios.'}
+            </span>
           </label>
 
           <div className="field">

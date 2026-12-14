@@ -52,6 +52,7 @@ export interface CoordenadasInicialesWizard {
 
 interface Props {
   catalogos: CatalogosPayload;
+  esAdmin?: boolean;
   esModal?: boolean;
   coordenadasIniciales?: CoordenadasInicialesWizard | null;
   registroEditar?: ProcedimientoDetalle | null;
@@ -111,6 +112,7 @@ function leerArchivoComoBase64(file: File): Promise<string> {
 
 export const WizardCargaHecho: React.FC<Props> = ({
   catalogos,
+  esAdmin = false,
   esModal = false,
   coordenadasIniciales,
   registroEditar,
@@ -210,7 +212,7 @@ export const WizardCargaHecho: React.FC<Props> = ({
           : [],
         desc_vehiculos_utilizados: registroEditar.desc_vehiculos_utilizados || '',
         armas_utilizadas: Array.isArray(registroEditar.armas_utilizadas)
-          ? registroEditar.armas_utilizadas
+          ? registroEditar.armas_utilizadas.filter((a) => String(a || '').toLowerCase() !== 'no consta')
           : [],
         detalle_arma: registroEditar.detalle_arma || '',
       };
@@ -704,6 +706,7 @@ export const WizardCargaHecho: React.FC<Props> = ({
         {paso === 1 && (
           <Paso1Hecho
             catalogos={catalogos}
+            esAdmin={esAdmin}
             datos={paso1}
             onAbrirMapa={() => setMostrarModalMapa(true)}
             onChange={(parcial) => setPaso1((prev) => ({ ...prev, ...parcial }))}
@@ -714,6 +717,7 @@ export const WizardCargaHecho: React.FC<Props> = ({
         {paso === 2 && (
           <Paso2Delito
             catalogos={catalogos}
+            esAdmin={esAdmin}
             datos={paso2}
             onChange={(parcial) => setPaso2((prev) => ({ ...prev, ...parcial }))}
             onRecargarCatalogos={onRecargarCatalogos}
@@ -723,6 +727,7 @@ export const WizardCargaHecho: React.FC<Props> = ({
         {paso === 3 && (
           <Paso3ElementosSustraidos
             catalogos={catalogos}
+            esAdmin={esAdmin}
             elementosSeleccionados={elementosSustraidos}
             detalleSustraidos={detalleSustraidos}
             onChange={(nuevos, det) => {

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Building2, MapPin, Package, Ruler, Plus, Power, Search, AlertCircle, Globe, Save } from 'lucide-react';
+import { Building2, MapPin, Package, Ruler, Plus, Power, Search, AlertCircle, Globe, Save, ShieldAlert, Trash2 } from 'lucide-react';
 import { CatalogosPayload } from '../types/domain';
 import { api } from '../services/api';
 import { buildMarkerHtml, COLORES_PIN_SUGERIDOS, ICONOS_DISPONIBLES } from '../utils/formatters';
 
-type Tab = 'DEPENDENCIAS' | 'TIPIFICACIONES' | 'CATEGORIAS' | 'UNIDADES' | 'GOOGLE_MAPS';
+type Tab = 'DEPENDENCIAS' | 'SUSTRAIDOS' | 'TIPIFICACIONES' | 'CATEGORIAS' | 'UNIDADES' | 'GOOGLE_MAPS';
 
 interface Props {
   catalogos: CatalogosPayload;
@@ -77,6 +77,16 @@ export const AdministracionCatalogos: React.FC<Props> = ({
   const [uniNombre, setUniNombre] = useState('');
   const [uniTipo, setUniTipo] = useState<'ENTERO' | 'DECIMAL'>('ENTERO');
 
+  // Formulario y filtro de elementos sustraídos (Admin)
+  const [sustNombre, setSustNombre] = useState('');
+  const [filtroSust, setFiltroSust] = useState('');
+
+  const sustraidosFiltrados = useMemo(() => {
+    const q = filtroSust.trim().toLowerCase();
+    if (!q) return catalogos.elementosSustraidos;
+    return catalogos.elementosSustraidos.filter((e) => e.nombre.toLowerCase().includes(q));
+  }, [catalogos.elementosSustraidos, filtroSust]);
+
   const rubrosExistentes = useMemo(() => {
     const s = new Set<string>();
     for (const c of catalogos.categoriasSecuestro) s.add(c.rubro);
@@ -123,6 +133,7 @@ export const AdministracionCatalogos: React.FC<Props> = ({
 
   const tabs: Array<{ id: Tab; label: string; icono: React.ReactNode; cantidad?: number }> = [
     { id: 'DEPENDENCIAS', label: 'Dependencias', icono: <Building2 size={16} aria-hidden="true" />, cantidad: catalogos.dependencias.length },
+    { id: 'SUSTRAIDOS', label: 'Elementos sustraídos', icono: <ShieldAlert size={16} aria-hidden="true" />, cantidad: catalogos.elementosSustraidos.length },
     { id: 'TIPIFICACIONES', label: 'Tipificaciones', icono: <MapPin size={16} aria-hidden="true" />, cantidad: catalogos.tipificaciones.length },
     { id: 'CATEGORIAS', label: 'Categorías de secuestro', icono: <Package size={16} aria-hidden="true" />, cantidad: catalogos.categoriasSecuestro.length },
     { id: 'UNIDADES', label: 'Unidades de medida', icono: <Ruler size={16} aria-hidden="true" />, cantidad: catalogos.unidades.length },
@@ -159,6 +170,98 @@ export const AdministracionCatalogos: React.FC<Props> = ({
         <div className="error-box" role="alert">
           <AlertCircle size={18} aria-hidden="true" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {tabActiva === 'SUSTRAIDOS' && (
+        <div className="catalogo-grid">
+          <form
+            className="panel panel-form"
+            onSubmit={crear(
+              () => api.crearElementoSustraido(sustNombre),
+              'Elemento sustraído agregado al catálogo',
+              () => setSustNombre('')
+            )}
+          >
+            <h2>Nuevo elemento sustraído</h2>
+            <p className="field-hint" style={{ margin: 0 }}>
+              Los elementos activos aparecen disponibles para los Operadores en el Paso 3 de carga y en el filtro del Mapa.
+            </p>
+            <label className="field">
+              <span className="field-label">
+                Nombre del elemento<span className="req">*</span>
+              </span>
+              <input
+                type="text"
+                required
+                placeholder="Ej.: Equipos de riego solar, Colmenas / Apicultura…"
+                value={sustNombre}
+                onChange={(e) => setSustNombre(e.target.value)}
+              />
+            </label>
+            <button type="submit" className="btn primary">
+              <Plus size={16} aria-hidden="true" />
+              Agregar elemento
+            </button>
+          </form>
+
+          <div className="panel flush">
+            <div className="panel-heading">
+              <h2>Elementos sustraídos disponibles ({sustraidosFiltrados.length})</h2>
+              <div className="input-icon" style={{ width: 'min(260px, 100%)' }}>
+                <Search size={15} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Filtrar elemento…"
+                  value={filtroSust}
+                  onChange={(e) => setFiltroSust(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Elemento sustraído</th>
+                    <th>Origen</th>
+                    <th className="num">Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sustraidosFiltrados.map((el) => (
+                    <tr key={el.id}>
+                      <td>
+                        <strong className="cell-strong">{el.nombre}</strong>
+                      </td>
+                      <td>
+                        <span className={`tag${el.es_personalizado ? ' accent' : ''}`}>
+                          {el.es_personalizado ? 'Agregado por Admin' : 'Catálogo base'}
+                        </span>
+                      </td>
+                      <td className="num">
+                        <button
+                          type="button"
+                          className="btn ghost sm danger"
+                          disabled={cambiando === `sust-${el.id}`}
+                          onClick={() => {
+                            if (!window.confirm(`¿Quitar "${el.nombre}" del catálogo de elementos sustraídos?`)) return;
+                            alternarActivo(
+                              `sust-${el.id}`,
+                              () => api.eliminarElementoSustraido(el.id),
+                              `Elemento "${el.nombre}" quitado del catálogo`
+                            );
+                          }}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          Quitar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 

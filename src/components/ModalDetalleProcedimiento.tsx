@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { EstadoHecho, etiquetaRegional, ProcedimientoDetalle } from '../types/domain';
 import { ESTADO_BADGE_STYLES, formatFechaHoraAR, formatNumberAR } from '../utils/formatters';
+import { ETIQUETAS_FRANJA } from '../utils/wizardHelpers';
 import { Modal, Morph } from './Motion';
 
 interface Props {
@@ -147,7 +148,7 @@ export const ModalDetalleProcedimiento: React.FC<Props> = ({
           {detalle.franja_horaria && (
             <div>
               <dt>Franja horaria</dt>
-              <dd>{detalle.franja_horaria}</dd>
+              <dd>{ETIQUETAS_FRANJA[detalle.franja_horaria] || detalle.franja_horaria}</dd>
             </div>
           )}
           <div>

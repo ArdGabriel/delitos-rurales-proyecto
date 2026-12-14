@@ -4,7 +4,7 @@ export type EstadoHecho = 'ACTIVO' | 'EN_INVESTIGACION' | 'ESCLARECIDO' | 'ARCHI
 export type TipoDatoUnidad = 'ENTERO' | 'DECIMAL';
 
 export type TipoAltaHecho = 'HECHO_GENERAL' | 'DENUNCIA' | 'PROCEDIMIENTO' | 'OPERATIVO';
-export type FranjaHoraria = 'MADRUGADA' | 'MANANA' | 'TARDE' | 'NOCHE';
+export type FranjaHoraria = 'MADRUGADA' | 'MANANA' | 'VESPERTINA' | 'SIESTA' | 'TARDE' | 'NOCHE';
 export type SexoPersona = 'MASCULINO' | 'FEMENINO' | 'OTRO' | 'NO_CONSTA';
 export type SituacionCausante = 'NO_CONSTA' | 'PROCESAL' | 'CONTRAVENCIONAL' | 'DEMORADO' | 'CAPTURA';
 
@@ -85,11 +85,17 @@ export interface Jurisdiccion {
 
 export const UNIDADES_REGIONALES_TUCUMAN = [
   { codigo: 'UNIDAD REGIONAL CAPITAL', etiqueta: 'Regional Capital', corta: 'REGIONAL CAPITAL', color: '#E11D48' },
+  { codigo: 'UNIDAD REGIONAL OESTE', etiqueta: 'Regional Oeste', corta: 'REGIONAL OESTE', color: '#9333EA' },
   { codigo: 'UNIDAD REGIONAL NORTE', etiqueta: 'Regional Norte', corta: 'REGIONAL NORTE', color: '#2563EB' },
   { codigo: 'UNIDAD REGIONAL SUR', etiqueta: 'Regional Sur', corta: 'REGIONAL SUR', color: '#D97706' },
-  { codigo: 'UNIDAD REGIONAL OESTE', etiqueta: 'Regional Oeste', corta: 'REGIONAL OESTE', color: '#9333EA' },
   { codigo: 'UNIDAD REGIONAL ESTE', etiqueta: 'Regional Este', corta: 'REGIONAL ESTE', color: '#059669' },
 ] as const;
+
+export function ordenRegional(ur?: string | null): number {
+  if (!ur) return 99;
+  const idx = UNIDADES_REGIONALES_TUCUMAN.findIndex((u) => u.codigo === ur || u.corta === ur);
+  return idx >= 0 ? idx : 99;
+}
 
 export function etiquetaRegional(ur?: string | null): string {
   if (!ur) return '';

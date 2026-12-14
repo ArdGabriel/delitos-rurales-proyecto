@@ -59,6 +59,7 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
   const [jurisdiccionId, setJurisdiccionId] = useState('');
   const [dependenciaId, setDependenciaId] = useState('');
   const [estadoFiltro, setEstadoFiltro] = useState('');
+  const [operadorFiltro, setOperadorFiltro] = useState('');
   const [registros, setRegistros] = useState<ProcedimientoResumen[] | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,8 +113,24 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
     [catalogos.jurisdicciones, unidadRegional]
   );
 
+  const operadoresDisponibles = useMemo(() => {
+    if (!registros) return [];
+    const s = new Set<string>();
+    for (const r of registros) {
+      if (r.usuario_carga) s.add(r.usuario_carga);
+    }
+    if (operadorFiltro) s.add(operadorFiltro);
+    return Array.from(s).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [registros, operadorFiltro]);
+
+  const registrosMostrados = useMemo(() => {
+    if (!registros) return null;
+    if (!operadorFiltro) return registros;
+    return registros.filter((r) => r.usuario_carga === operadorFiltro);
+  }, [registros, operadorFiltro]);
+
   const hayFiltros = Boolean(
-    busqueda || claseFiltro || unidadRegional || jurisdiccionId || dependenciaId || estadoFiltro
+    busqueda || claseFiltro || unidadRegional || jurisdiccionId || dependenciaId || estadoFiltro || operadorFiltro
   );
   const limpiar = () => {
     setBusqueda('');
@@ -122,19 +139,24 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
     setJurisdiccionId('');
     setDependenciaId('');
     setEstadoFiltro('');
+    setOperadorFiltro('');
   };
 
   return (
     <div className="page-stack">
       <div className="page-title">
         <div>
-          <h1>Libro operativo</h1>
-          <p>Procedimientos y hechos denunciados con su expediente, ubicación y estado.</p>
+          <h1>{esAdmin ? 'Libro operativo y supervisión' : 'Libro operativo'}</h1>
+          <p>
+            {esAdmin
+              ? 'Supervisión general de cargas de operadores, control de estados, edición y auditoría de expedientes.'
+              : 'Consulta de procedimientos y hechos registrados con su expediente, ubicación y estado.'}
+          </p>
         </div>
         <div className="actions">
           <button type="button" className="btn primary" onClick={onIrNuevoProcedimiento}>
             <PlusCircle size={18} aria-hidden="true" />
-            Cargar procedimiento
+            Registrar hecho / procedimiento
           </button>
         </div>
       </div>
@@ -224,6 +246,19 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
               <option value="ARCHIVADO">Archivado</option>
             </select>
           </label>
+          {esAdmin && (
+            <label className="field">
+              <span className="field-label">Operador de carga</span>
+              <select value={operadorFiltro} onChange={(e) => setOperadorFiltro(e.target.value)}>
+                <option value="">Todos los operadores</option>
+                {operadoresDisponibles.map((op) => (
+                  <option key={op} value={op}>
+                    {op}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button type="button" className="btn" onClick={limpiar} disabled={!hayFiltros}>
             <RotateCcw size={16} aria-hidden="true" />
             Limpiar
@@ -241,7 +276,7 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
         </div>
       )}
 
-      {registros === null ? (
+      {registrosMostrados === null ? (
         !error && (
           <div className="skeleton-rows" aria-busy="true" aria-label="Cargando registros">
             {Array.from({ length: 8 }, (_, i) => (
@@ -249,7 +284,7 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
             ))}
           </div>
         )
-      ) : registros.length === 0 ? (
+      ) : registrosMostrados.length === 0 ? (
         <div className="empty-state">
           <FileSearch size={28} aria-hidden="true" />
           <strong>{hayFiltros ? 'Ningún registro coincide con la búsqueda' : 'Todavía no hay registros'}</strong>
@@ -269,7 +304,9 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
           <div className="panel-heading">
             <h2>Registros</h2>
             <span className="libro-count" aria-live="polite">
-              {cargando ? 'Actualizando…' : `${registros.length} ${registros.length === 1 ? 'registro' : 'registros'}`}
+              {cargando
+                ? 'Actualizando…'
+                : `${registrosMostrados.length} ${registrosMostrados.length === 1 ? 'registro' : 'registros'}`}
             </span>
           </div>
           <div className="table-wrap libro-tabla">
@@ -286,7 +323,7 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
                 </tr>
               </thead>
               <tbody>
-                {registros.map((r, idx) => {
+                {registrosMostrados.map((r, idx) => {
                   const est = ESTADO_BADGE_STYLES[r.estado_hecho];
                   const esProcedimiento = r.clase_registro === 'PROCEDIMIENTO';
                   return (
@@ -329,7 +366,14 @@ export const LibroRegistroOperativo: React.FC<Props> = ({
                           </div>
                         </div>
                       </td>
-                      <td className="libro-celda-texto">{r.dependencia_nombre || '—'}</td>
+                      <td className="libro-celda-texto">
+                        <span className="cell-strong">{r.dependencia_nombre || '—'}</span>
+                        {esAdmin && r.usuario_carga && (
+                          <span className="cell-secondary" title="Usuario que registró el hecho">
+                            Cargó: {r.usuario_carga}
+                          </span>
+                        )}
+                      </td>
                       <td style={{ minWidth: 120 }}>
                         <span className="cell-secondary" style={{ marginTop: 0 }}>
                           {anexosTexto(r) || '—'}

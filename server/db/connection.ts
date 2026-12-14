@@ -9,21 +9,58 @@ import { seedCatalogosHecho } from './seedCatalogosHecho.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, '../..');
+
+function resolveRootDir(): string {
+  const candidates = [
+    process.cwd(),
+    path.resolve(__dirname, '..'),
+    path.resolve(__dirname, '../..'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'package.json'))) {
+      return dir;
+    }
+  }
+  return process.cwd();
+}
+
+const ROOT_DIR = resolveRootDir();
 
 let dbInstance: DatabaseSync | null = null;
 
 export function getDataDir(): string {
-  if (process.env.DGDRYA_DATA_DIR && process.env.DGDRYA_DATA_DIR.trim()) {
-    return path.resolve(process.env.DGDRYA_DATA_DIR.trim());
+  const raw = (process.env.DATA_DIR || process.env.DGDRYA_DATA_DIR || './data').trim();
+  const dir = path.isAbsolute(raw) ? raw : path.resolve(ROOT_DIR, raw);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
   }
-  return path.resolve(ROOT_DIR, 'data');
+  return dir;
+}
+
+export function getPdfDir(): string {
+  const pdfDir = path.join(getDataDir(), 'pdfs');
+  if (!fs.existsSync(pdfDir)) {
+    fs.mkdirSync(pdfDir, { recursive: true });
+  }
+  return pdfDir;
 }
 
 export function getDbPath(): string {
+  // Si DATA_DIR (nube / volumen persistente) o DGDRYA_DATA_DIR (instalador) están definidos, mandan siempre
+  if (
+    (process.env.DATA_DIR && process.env.DATA_DIR.trim()) ||
+    (process.env.DGDRYA_DATA_DIR && process.env.DGDRYA_DATA_DIR.trim())
+  ) {
+    return path.join(getDataDir(), 'dgdrya.sqlite');
+  }
   if (process.env.DATABASE_PATH && process.env.DATABASE_PATH.trim()) {
     const envPath = process.env.DATABASE_PATH.trim();
-    return path.isAbsolute(envPath) ? envPath : path.resolve(ROOT_DIR, envPath);
+    const resolved = path.isAbsolute(envPath) ? envPath : path.resolve(ROOT_DIR, envPath);
+    const parent = path.dirname(resolved);
+    if (!fs.existsSync(parent)) {
+      fs.mkdirSync(parent, { recursive: true });
+    }
+    return resolved;
   }
   return path.join(getDataDir(), 'dgdrya.sqlite');
 }
@@ -32,6 +69,10 @@ export function getDb(): DatabaseSync {
   if (dbInstance) {
     return dbInstance;
   }
+
+  // Asegura que DATA_DIR y DATA_DIR/pdfs existan al arrancar en local o en la nube
+  getDataDir();
+  getPdfDir();
 
   const dbPath = getDbPath();
   const dir = path.dirname(dbPath);
@@ -46,8 +87,10 @@ export function getDb(): DatabaseSync {
   const schemaCandidates = [
     path.resolve(__dirname, 'schema.sqlite.sql'),
     path.resolve(__dirname, 'db', 'schema.sqlite.sql'),
-    path.resolve(process.cwd(), 'schema.sqlite.sql'),
     path.resolve(ROOT_DIR, 'server', 'db', 'schema.sqlite.sql'),
+    path.resolve(ROOT_DIR, 'dist-server', 'schema.sqlite.sql'),
+    path.resolve(process.cwd(), 'server', 'db', 'schema.sqlite.sql'),
+    path.resolve(process.cwd(), 'schema.sqlite.sql'),
   ];
   const schemaPath = schemaCandidates.find((p) => fs.existsSync(p)) || schemaCandidates[0];
   const schemaSql = fs.readFileSync(schemaPath, 'utf-8');

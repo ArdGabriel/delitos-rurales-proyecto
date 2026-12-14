@@ -46,7 +46,7 @@ authRouter.post('/login', (req, res) => {
   }
 
   intentos.delete(clave);
-  emitirSesion(res, Number(row.id));
+  emitirSesion(res, Number(row.id), req);
   res.json({ user: cargarUsuarioSesion(Number(row.id)) });
 });
 

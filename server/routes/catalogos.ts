@@ -42,9 +42,9 @@ catalogosRouter.get('/', (_req, res) => {
         ORDER BY
           CASE unidad_regional
             WHEN 'UNIDAD REGIONAL CAPITAL' THEN 1
-            WHEN 'UNIDAD REGIONAL NORTE' THEN 2
-            WHEN 'UNIDAD REGIONAL SUR' THEN 3
-            WHEN 'UNIDAD REGIONAL OESTE' THEN 4
+            WHEN 'UNIDAD REGIONAL OESTE' THEN 2
+            WHEN 'UNIDAD REGIONAL NORTE' THEN 3
+            WHEN 'UNIDAD REGIONAL SUR' THEN 4
             WHEN 'UNIDAD REGIONAL ESTE' THEN 5
             ELSE 6
           END ASC,
@@ -59,7 +59,20 @@ catalogosRouter.get('/', (_req, res) => {
         latitud: j.latitud !== null ? Number(j.latitud) : null,
         longitud: j.longitud !== null ? Number(j.longitud) : null,
         activo: Boolean(j.activo),
-      }));
+      }))
+      .sort((a: any, b: any) => {
+        const orderMap: Record<string, number> = {
+          'UNIDAD REGIONAL CAPITAL': 1,
+          'UNIDAD REGIONAL OESTE': 2,
+          'UNIDAD REGIONAL NORTE': 3,
+          'UNIDAD REGIONAL SUR': 4,
+          'UNIDAD REGIONAL ESTE': 5,
+        };
+        const oa = orderMap[a.unidad_regional || ''] ?? 6;
+        const ob = orderMap[b.unidad_regional || ''] ?? 6;
+        if (oa !== ob) return oa - ob;
+        return String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true, sensitivity: 'base' });
+      });
 
     const lugaresHecho = db
       .prepare('SELECT id, nombre, activo FROM cat_lugares_hecho WHERE activo = 1 ORDER BY nombre ASC')
@@ -131,8 +144,8 @@ catalogosRouter.get('/', (_req, res) => {
   }
 });
 
-// Altas rápidas desde el Wizard (botones "+") — disponibles para todo usuario autenticado
-catalogosRouter.post('/detalles-lugar', (req, res) => {
+// Altas rápidas y gestión de opciones del Wizard — Reservado a rol ADMIN (Supervisión)
+catalogosRouter.post('/detalles-lugar', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const nombre = String(req.body?.nombre || '').trim();
@@ -142,6 +155,7 @@ catalogosRouter.post('/detalles-lugar', (req, res) => {
     }
     const existente = db.prepare('SELECT id, nombre FROM cat_detalles_lugar WHERE lower(nombre) = lower(?)').get(nombre) as any;
     if (existente) {
+      db.prepare('UPDATE cat_detalles_lugar SET activo = 1 WHERE id = ?').run(Number(existente.id));
       res.status(200).json({ id: Number(existente.id), nombre: existente.nombre, activo: true });
       return;
     }
@@ -152,7 +166,7 @@ catalogosRouter.post('/detalles-lugar', (req, res) => {
   }
 });
 
-catalogosRouter.post('/delitos', (req, res) => {
+catalogosRouter.post('/delitos', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const nombre = String(req.body?.nombre || '').trim();
@@ -163,6 +177,7 @@ catalogosRouter.post('/delitos', (req, res) => {
     }
     const existente = db.prepare('SELECT id, nombre, tipificacion_id FROM cat_delitos WHERE lower(nombre) = lower(?)').get(nombre) as any;
     if (existente) {
+      db.prepare('UPDATE cat_delitos SET activo = 1 WHERE id = ?').run(Number(existente.id));
       res.status(200).json({
         id: Number(existente.id),
         nombre: existente.nombre,
@@ -185,7 +200,7 @@ catalogosRouter.post('/delitos', (req, res) => {
   }
 });
 
-catalogosRouter.post('/modus-operandi', (req, res) => {
+catalogosRouter.post('/modus-operandi', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const delitoId = Number(req.body?.delito_id);
@@ -198,6 +213,7 @@ catalogosRouter.post('/modus-operandi', (req, res) => {
       .prepare('SELECT id, delito_id, nombre FROM cat_modus_operandi WHERE delito_id = ? AND lower(nombre) = lower(?)')
       .get(delitoId, nombre) as any;
     if (existente) {
+      db.prepare('UPDATE cat_modus_operandi SET activo = 1 WHERE id = ?').run(Number(existente.id));
       res.status(200).json({
         id: Number(existente.id),
         delito_id: Number(existente.delito_id),
@@ -215,7 +231,7 @@ catalogosRouter.post('/modus-operandi', (req, res) => {
   }
 });
 
-catalogosRouter.post('/elementos-sustraidos', (req, res) => {
+catalogosRouter.post('/elementos-sustraidos', requireAdmin, (req, res) => {
   try {
     const db = getDb();
     const nombre = String(req.body?.nombre || '').trim();
@@ -227,6 +243,7 @@ catalogosRouter.post('/elementos-sustraidos', (req, res) => {
       .prepare('SELECT id, nombre, es_personalizado FROM cat_elementos_sustraidos WHERE lower(nombre) = lower(?)')
       .get(nombre) as any;
     if (existente) {
+      db.prepare('UPDATE cat_elementos_sustraidos SET activo = 1 WHERE id = ?').run(Number(existente.id));
       res.status(200).json({
         id: Number(existente.id),
         nombre: existente.nombre,
@@ -241,6 +258,29 @@ catalogosRouter.post('/elementos-sustraidos', (req, res) => {
     res.status(201).json({ id: Number(r.lastInsertRowid), nombre, es_personalizado: true, activo: true });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'No se pudo agregar el elemento sustraído.' });
+  }
+});
+
+catalogosRouter.delete('/elementos-sustraidos/:id', requireAdmin, (req, res) => {
+  try {
+    const db = getDb();
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: 'ID de elemento inválido.' });
+      return;
+    }
+    const existente = db
+      .prepare('SELECT id, nombre FROM cat_elementos_sustraidos WHERE id = ?')
+      .get(id) as { id: number; nombre: string } | undefined;
+    if (!existente) {
+      res.status(404).json({ error: 'Elemento sustraído no encontrado.' });
+      return;
+    }
+    // Se desactiva en catálogo para que no vuelva a sembrarse si era base y desaparezca del selector sin afectar sumarios históricos
+    db.prepare('UPDATE cat_elementos_sustraidos SET activo = 0 WHERE id = ?').run(id);
+    res.json({ ok: true, id, nombre: existente.nombre });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'No se pudo quitar el elemento sustraído.' });
   }
 });
 

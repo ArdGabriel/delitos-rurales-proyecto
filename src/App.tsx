@@ -80,7 +80,9 @@ export const App: React.FC = () => {
   const [avisoLogin, setAvisoLogin] = useState<string | null>(null);
 
   const [modulo, setModulo] = useState<ModuloActivo>('MAPA');
-  const [tabCatalogos, setTabCatalogos] = useState<'DEPENDENCIAS' | 'TIPIFICACIONES' | 'CATEGORIAS' | 'UNIDADES' | 'GOOGLE_MAPS'>('DEPENDENCIAS');
+  const [tabCatalogos, setTabCatalogos] = useState<
+    'DEPENDENCIAS' | 'SUSTRAIDOS' | 'TIPIFICACIONES' | 'CATEGORIAS' | 'UNIDADES' | 'GOOGLE_MAPS'
+  >('DEPENDENCIAS');
   const [googleMapsApiKey, setGoogleMapsApiKey] = useState<string>(
     ((import.meta as any).env?.VITE_GOOGLE_MAPS_API_KEY as string) || ''
   );
@@ -519,7 +521,11 @@ export const App: React.FC = () => {
               </span>
               <div>
                 <strong>{usuario.nombre_completo}</strong>
-                <span>{usuario.jerarquia_cargo || (esAdmin ? 'Administrador' : 'Operador')}</span>
+                <span>
+                  {esAdmin
+                    ? `${usuario.jerarquia_cargo ? `${usuario.jerarquia_cargo} · ` : ''}Admin Supervisor`
+                    : `${usuario.jerarquia_cargo ? `${usuario.jerarquia_cargo} · ` : ''}Operador (Registro e Informes)`}
+                </span>
               </div>
             </div>
             <button
@@ -595,6 +601,7 @@ export const App: React.FC = () => {
                 {modulo === 'CARGA' && (
                   <WizardCargaHecho
                     catalogos={catalogos}
+                    esAdmin={esAdmin}
                     coordenadasIniciales={coordenadasCarga}
                     registroEditar={registroEditar}
                     usuarioDependenciaId={usuario.dependencia_id}
