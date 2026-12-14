@@ -85,6 +85,7 @@ interface FiltrosAplicados {
   fechaHasta: string;
   regional: string;
   comisariasNombres: string[];
+  ningunaComisaria?: boolean;
   delitoId: string;
   elementoSustraido: string;
   lugarHechoId: string;
@@ -97,12 +98,88 @@ const FILTROS_VACIOS: FiltrosAplicados = {
   fechaHasta: '',
   regional: '',
   comisariasNombres: [],
+  ningunaComisaria: false,
   delitoId: '',
   elementoSustraido: '',
   lugarHechoId: '',
   dependenciaId: '',
   claseRegistro: '',
 };
+
+const REEMPLAZOS_TILDE_COMISARIA: Record<string, string> = {
+  tafi: 'Tafí',
+  famailla: 'Famaillá',
+  jose: 'José',
+  martin: 'Martín',
+  marti: 'Martí',
+  capitan: 'Capitán',
+  caceres: 'Cáceres',
+  rio: 'Río',
+  sali: 'Salí',
+  concepcion: 'Concepción',
+  benjamin: 'Benjamín',
+  araoz: 'Aráoz',
+  andres: 'Andrés',
+  simon: 'Simón',
+  tucuman: 'Tucumán',
+  burruyacu: 'Burruyacú',
+  leales: 'Leales',
+  garmendia: 'Garmendia',
+  alberdi: 'Alberdi',
+  delfin: 'Delfín',
+  estacion: 'Estación',
+  manantial: 'Manantial',
+  chañar: 'Chañar',
+  colalao: 'Colalao',
+};
+
+const CONECTORES_MINUSCULA = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'en']);
+
+function normalizarTextoSinTildes(str: string): string {
+  return str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function formatearNombreComisaria(nombreRaw: string): string {
+  const limpio = nombreRaw.trim();
+  let prefijo = '';
+  let resto = limpio;
+
+  if (/^COMISARIA\s+/i.test(limpio)) {
+    prefijo = 'Cría. ';
+    resto = limpio.replace(/^COMISARIA\s+/i, '');
+  } else if (/^SUBCOMISARIA\s+/i.test(limpio)) {
+    prefijo = 'Subcría. ';
+    resto = limpio.replace(/^SUBCOMISARIA\s+/i, '');
+  } else if (/^DESTACAMENTO\s+/i.test(limpio)) {
+    prefijo = 'Dest. ';
+    resto = limpio.replace(/^DESTACAMENTO\s+/i, '');
+  }
+
+  const palabras = resto
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w, idx) => {
+      const mOrd = w.match(/^(\d+)A$/i);
+      if (mOrd) return `${mOrd[1]}ª`;
+      if (/^[IVXLCDM]+\.?$/i.test(w) && w.length <= 4 && w.toUpperCase() !== 'V.') {
+        return w.toUpperCase();
+      }
+      const low = normalizarTextoSinTildes(w.replace(/\./g, ''));
+      if (REEMPLAZOS_TILDE_COMISARIA[low]) {
+        return REEMPLAZOS_TILDE_COMISARIA[low];
+      }
+      const wLow = w.toLowerCase();
+      if (idx > 0 && CONECTORES_MINUSCULA.has(wLow)) {
+        return wLow;
+      }
+      return wLow.charAt(0).toUpperCase() + wLow.slice(1);
+    });
+
+  return `${prefijo}${palabras.join(' ')}`;
+}
 
 const UNIDADES_REGIONALES = UNIDADES_REGIONALES_TUCUMAN.map((u) => ({
   id: u.codigo,
@@ -288,16 +365,30 @@ export const MapaOperativo: React.FC<Props> = ({
       .catch((err) => console.warn('No se pudo cargar jurisdicciones GeoJSON:', err));
   }, []);
 
-  // Lista de Comisarías disponibles según la Regional elegida en el borrador
-  const comisariasDisponibles = useMemo(() => {
+  // Todas las Comisarías de la Regional elegida en el borrador (ordenadas naturalmente)
+  const comisariasDeRegionalBorrador = useMemo(() => {
     if (!jurisdiccionesGeo) return [];
-    const q = busquedaComisaria.trim().toLowerCase();
     return jurisdiccionesGeo.features
       .filter((f) => !borradorFiltros.regional || f.properties.unidad_regional === borradorFiltros.regional)
-      .map((f) => f.properties.nombre)
-      .filter((n) => !q || n.toLowerCase().includes(q))
-      .sort((a, b) => a.localeCompare(b, 'es'));
-  }, [jurisdiccionesGeo, borradorFiltros.regional, busquedaComisaria]);
+      .map((f) => ({
+        nombre: f.properties.nombre,
+        etiqueta: formatearNombreComisaria(f.properties.nombre),
+        regionalCorta: etiquetaRegional(f.properties.unidad_regional).replace(/^Regional\s+/i, ''),
+      }))
+      .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es', { numeric: true, sensitivity: 'base' }));
+  }, [jurisdiccionesGeo, borradorFiltros.regional]);
+
+  // Lista filtrada por el buscador rápido "Buscar comisaría..."
+  const comisariasDisponibles = useMemo(() => {
+    const q = normalizarTextoSinTildes(busquedaComisaria.trim());
+    if (!q) return comisariasDeRegionalBorrador;
+    return comisariasDeRegionalBorrador.filter(
+      (item) =>
+        normalizarTextoSinTildes(item.etiqueta).includes(q) ||
+        normalizarTextoSinTildes(item.nombre).includes(q) ||
+        normalizarTextoSinTildes(item.regionalCorta).includes(q)
+    );
+  }, [comisariasDeRegionalBorrador, busquedaComisaria]);
 
   // Resolver IDs de jurisdicción cuando se filtran comisarías específicas
   const jurisdiccionIdsActivos = useMemo(() => {
@@ -314,7 +405,7 @@ export const MapaOperativo: React.FC<Props> = ({
     let n = 0;
     if (filtrosActivos.fechaDesde || filtrosActivos.fechaHasta) n++;
     if (filtrosActivos.regional) n++;
-    if (filtrosActivos.comisariasNombres.length > 0) n++;
+    if (filtrosActivos.comisariasNombres.length > 0 || filtrosActivos.ningunaComisaria) n++;
     if (filtrosActivos.delitoId) n++;
     if (filtrosActivos.elementoSustraido) n++;
     if (filtrosActivos.lugarHechoId) n++;
@@ -323,14 +414,14 @@ export const MapaOperativo: React.FC<Props> = ({
     return n;
   }, [filtrosActivos]);
 
-  const cantidadCapasActivas =
-    (mostrarJurisdicciones ? 1 : 0) + (mostrarPines ? 1 : 0) + (heatmapActivo ? 1 : 0);
-
   // Consultar registros filtrados desde el backend
   const cargarRegistrosMapa = async () => {
     setCargando(true);
     try {
-      if (filtrosActivos.comisariasNombres.length > 0 && !jurisdiccionIdsActivos) {
+      if (
+        filtrosActivos.ningunaComisaria ||
+        (filtrosActivos.comisariasNombres.length > 0 && !jurisdiccionIdsActivos)
+      ) {
         setRegistros([]);
         return;
       }
@@ -401,6 +492,7 @@ export const MapaOperativo: React.FC<Props> = ({
     setFiltrosActivos({ ...borradorFiltros });
     setMostrarJurisdicciones(true);
     enfocarZonaFiltrada(borradorFiltros);
+    setComisariasDesplegado(false);
     setFlyout(null);
   };
 
@@ -409,6 +501,7 @@ export const MapaOperativo: React.FC<Props> = ({
       ...filtrosActivos,
       regional: nuevaRegional,
       comisariasNombres: [],
+      ningunaComisaria: false,
     };
     setBorradorFiltros(actualizado);
     setFiltrosActivos(actualizado);
@@ -594,7 +687,7 @@ export const MapaOperativo: React.FC<Props> = ({
       jurisdiccionesLayerRef.current = null;
     }
 
-    if (!mostrarJurisdicciones || !jurisdiccionesGeo) return;
+    if (!mostrarJurisdicciones || !jurisdiccionesGeo || filtrosActivos.ningunaComisaria) return;
 
     const setComisarias = new Set(filtrosActivos.comisariasNombres);
     const filtradas = {
@@ -623,10 +716,11 @@ export const MapaOperativo: React.FC<Props> = ({
       },
       onEachFeature: (feature: any, polyLayer: L.Layer) => {
         const nombre = feature?.properties?.nombre || 'Jurisdicción';
+        const nombreLimpio = formatearNombreComisaria(nombre);
         const ur = feature?.properties?.unidad_regional || '';
         const urLabel = etiquetaRegional(ur) || ur;
         (polyLayer as any).bindTooltip(
-          `<strong>${nombre}</strong><br/><span style="font-size:11px;opacity:0.88">${urLabel}</span>`,
+          `<strong>${nombreLimpio}</strong><br/><span style="font-size:11px;opacity:0.88">${urLabel}</span>`,
           { sticky: true, direction: 'top', opacity: 0.95 }
         );
         polyLayer.on('mouseover', () => {
@@ -900,15 +994,59 @@ export const MapaOperativo: React.FC<Props> = ({
     });
   };
 
+  const estaComisariaSeleccionadaBorrador = (nombre: string): boolean => {
+    if (borradorFiltros.ningunaComisaria) return false;
+    if (borradorFiltros.comisariasNombres.length === 0) return true;
+    return borradorFiltros.comisariasNombres.includes(nombre);
+  };
+
+  const seleccionarTodasComisariasBorrador = () => {
+    setBorradorFiltros((prev) => ({
+      ...prev,
+      comisariasNombres: [],
+      ningunaComisaria: false,
+    }));
+  };
+
+  const seleccionarNingunaComisariaBorrador = () => {
+    setBorradorFiltros((prev) => ({
+      ...prev,
+      comisariasNombres: [],
+      ningunaComisaria: true,
+    }));
+  };
+
   const toggleComisariaBorrador = (nombre: string) => {
+    const todosNombres = comisariasDeRegionalBorrador.map((c) => c.nombre);
     setBorradorFiltros((prev) => {
+      if (prev.ningunaComisaria) {
+        return {
+          ...prev,
+          ningunaComisaria: false,
+          comisariasNombres: [nombre],
+        };
+      }
+
+      if (prev.comisariasNombres.length === 0) {
+        const resto = todosNombres.filter((x) => x !== nombre);
+        if (resto.length === 0) {
+          return { ...prev, comisariasNombres: [], ningunaComisaria: true };
+        }
+        return { ...prev, comisariasNombres: resto, ningunaComisaria: false };
+      }
+
       const existe = prev.comisariasNombres.includes(nombre);
-      return {
-        ...prev,
-        comisariasNombres: existe
-          ? prev.comisariasNombres.filter((x) => x !== nombre)
-          : [...prev.comisariasNombres, nombre],
-      };
+      const siguiente = existe
+        ? prev.comisariasNombres.filter((x) => x !== nombre)
+        : [...prev.comisariasNombres, nombre];
+
+      if (siguiente.length === 0) {
+        return { ...prev, comisariasNombres: [], ningunaComisaria: true };
+      }
+      if (todosNombres.length > 0 && siguiente.length >= todosNombres.length) {
+        return { ...prev, comisariasNombres: [], ningunaComisaria: false };
+      }
+      return { ...prev, comisariasNombres: siguiente, ningunaComisaria: false };
     });
   };
 
@@ -1087,7 +1225,11 @@ export const MapaOperativo: React.FC<Props> = ({
               className={`map-dock-btn${flyout === 'FILTROS' ? ' active' : ''}`}
               onClick={() => {
                 setBorradorFiltros(filtrosActivos);
-                setFlyout((prev) => (prev === 'FILTROS' ? null : 'FILTROS'));
+                setFlyout((prev) => {
+                  const next = prev === 'FILTROS' ? null : 'FILTROS';
+                  if (!next) setComisariasDesplegado(false);
+                  return next;
+                });
               }}
             >
               <Filter size={15} aria-hidden="true" />
@@ -1257,212 +1399,459 @@ export const MapaOperativo: React.FC<Props> = ({
             )}
           </AnimatePresence>
 
-          {/* FLYOUT 2: FILTROS TÁCTICOS (PERÍODO, REGIONAL, COMISARÍA, DELITO, ELEMENTO, ÁMBITO) */}
+          {/* FLYOUT 2: FILTROS TÁCTICOS MODERNOS + POPOVER LATERAL DE COMISARÍAS CON SWITCHES */}
           <AnimatePresence>
             {flyout === 'FILTROS' && (
-              <motion.form
-                key="flyout-filtros"
-                className="map-flyout-modern"
-                onSubmit={aplicarBusquedaFiltros}
-                initial={{ opacity: 0, transform: 'translateY(-6px)' }}
-                animate={{ opacity: 1, transform: 'translateY(0px)' }}
-                exit={{ opacity: 0, transform: 'translateY(-6px)' }}
-                transition={transicion}
-              >
-                <div className="gis-flyout-head">
-                  <strong>Filtros del Mapa Delictual</strong>
-                  <button
-                    type="button"
-                    className="btn ghost icon sm"
-                    onClick={() => setFlyout(null)}
-                    aria-label="Cerrar filtros"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-
-                <div className="gis-flyout-body">
-                  <div>
-                    <span className="gis-field-kicker">Período</span>
-                    <div className="form-grid">
-                      <label className="field">
-                        <span className="field-label" style={{ fontSize: '0.73rem' }}>Desde</span>
-                        <input
-                          type="date"
-                          value={borradorFiltros.fechaDesde}
-                          onChange={(e) =>
-                            setBorradorFiltros((p) => ({ ...p, fechaDesde: e.target.value }))
-                          }
-                        />
-                      </label>
-                      <label className="field">
-                        <span className="field-label" style={{ fontSize: '0.73rem' }}>Hasta</span>
-                        <input
-                          type="date"
-                          value={borradorFiltros.fechaHasta}
-                          onChange={(e) =>
-                            setBorradorFiltros((p) => ({ ...p, fechaHasta: e.target.value }))
-                          }
-                        />
-                      </label>
+              <>
+                <motion.form
+                  key="flyout-filtros"
+                  className="map-flyout-modern"
+                  onSubmit={aplicarBusquedaFiltros}
+                  initial={{ opacity: 0, transform: 'translateY(-6px)' }}
+                  animate={{ opacity: 1, transform: 'translateY(0px)' }}
+                  exit={{ opacity: 0, transform: 'translateY(-6px)' }}
+                  transition={transicion}
+                >
+                  <div className="gis-flyout-head">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Filter size={15} aria-hidden="true" style={{ color: 'var(--accent-text)' }} />
+                      <strong>Filtros del Mapa</strong>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      {(borradorFiltros.fechaDesde ||
+                        borradorFiltros.fechaHasta ||
+                        borradorFiltros.regional ||
+                        borradorFiltros.comisariasNombres.length > 0 ||
+                        borradorFiltros.ningunaComisaria ||
+                        borradorFiltros.delitoId ||
+                        borradorFiltros.elementoSustraido ||
+                        borradorFiltros.lugarHechoId ||
+                        borradorFiltros.dependenciaId ||
+                        borradorFiltros.claseRegistro) && (
+                        <button
+                          type="button"
+                          className="btn ghost sm"
+                          style={{ height: 28, minHeight: 28, padding: '0 8px', fontSize: '0.73rem' }}
+                          onClick={() => {
+                            setBorradorFiltros(FILTROS_VACIOS);
+                            setBusquedaComisaria('');
+                          }}
+                        >
+                          Resetear
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn ghost icon sm"
+                        onClick={() => {
+                          setComisariasDesplegado(false);
+                          setFlyout(null);
+                        }}
+                        aria-label="Cerrar filtros"
+                      >
+                        <X size={16} />
+                      </button>
                     </div>
                   </div>
 
-                  <label className="field">
-                    <span className="gis-field-kicker">Regional</span>
-                    <select
-                      value={borradorFiltros.regional}
-                      onChange={(e) =>
-                        setBorradorFiltros((p) => ({
-                          ...p,
-                          regional: e.target.value,
-                          comisariasNombres: [],
-                        }))
-                      }
-                    >
-                      <option value="">Todas las Regionales</option>
-                      {UNIDADES_REGIONALES.map((ur) => (
-                        <option key={ur.id} value={ur.id}>
-                          {ur.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="flt-sectioned-body">
+                    {/* 1. PERÍODO (DESDE / HASTA) */}
+                    <div className="flt-block">
+                      <div className="flt-block-head">
+                        <span className="flt-kicker">Período</span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <label style={{ minWidth: 0 }}>
+                          <span className="flt-sub-kicker">Desde</span>
+                          <input
+                            type="date"
+                            value={borradorFiltros.fechaDesde}
+                            onChange={(e) =>
+                              setBorradorFiltros((p) => ({ ...p, fechaDesde: e.target.value }))
+                            }
+                          />
+                        </label>
+                        <label style={{ minWidth: 0 }}>
+                          <span className="flt-sub-kicker">Hasta</span>
+                          <input
+                            type="date"
+                            value={borradorFiltros.fechaHasta}
+                            onChange={(e) =>
+                              setBorradorFiltros((p) => ({ ...p, fechaHasta: e.target.value }))
+                            }
+                          />
+                        </label>
+                      </div>
+                    </div>
 
-                  <div className="field">
-                    <span className="gis-field-kicker">Comisaría</span>
-                    <div className="gis-multi-box">
+                    {/* 2. REGIONAL */}
+                    <div className="flt-block">
+                      <div className="flt-block-head">
+                        <span className="flt-kicker">Regional</span>
+                        <span className="flt-count-tag">
+                          {comisariasDeRegionalBorrador.length} crías.
+                        </span>
+                      </div>
+                      <select
+                        aria-label="Seleccionar Regional"
+                        value={borradorFiltros.regional}
+                        onChange={(e) => {
+                          setBorradorFiltros((p) => ({
+                            ...p,
+                            regional: e.target.value,
+                            comisariasNombres: [],
+                            ningunaComisaria: false,
+                          }));
+                          setBusquedaComisaria('');
+                        }}
+                      >
+                        <option value="">Todas las Regionales</option>
+                        {UNIDADES_REGIONALES.map((ur) => (
+                          <option key={ur.id} value={ur.id}>
+                            {ur.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* 3. COMISARÍA (ABRE PANEL LATERAL CON SWITCHES + TODAS / NINGUNA) */}
+                    <div className="flt-block">
+                      <div className="flt-block-head">
+                        <span className="flt-kicker">Comisaría</span>
+                        {borradorFiltros.comisariasNombres.length > 0 && (
+                          <span className="flt-count-tag">
+                            {borradorFiltros.comisariasNombres.length} de {comisariasDeRegionalBorrador.length}
+                          </span>
+                        )}
+                      </div>
+
                       <button
                         type="button"
-                        className="gis-multi-trigger"
+                        aria-expanded={comisariasDesplegado}
+                        className={`flt-comisaria-trigger${comisariasDesplegado ? ' is-open' : ''}${
+                          borradorFiltros.comisariasNombres.length > 0 ? ' has-selection' : ''
+                        }`}
                         onClick={() => setComisariasDesplegado((v) => !v)}
                       >
-                        <span>
-                          {borradorFiltros.comisariasNombres.length === 0
-                            ? 'Todas las comisarías'
-                            : borradorFiltros.comisariasNombres.length === 1
-                              ? borradorFiltros.comisariasNombres[0]
-                              : `${borradorFiltros.comisariasNombres.length} seleccionadas`}
+                        <span className="flt-comisaria-trigger-text">
+                          <span
+                            className={`flt-status-dot${
+                              borradorFiltros.ningunaComisaria
+                                ? ' none'
+                                : borradorFiltros.comisariasNombres.length === 0
+                                  ? ' muted'
+                                  : ''
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {borradorFiltros.ningunaComisaria
+                              ? 'Ninguna seleccionada'
+                              : borradorFiltros.comisariasNombres.length === 0
+                                ? `Todas (${comisariasDeRegionalBorrador.length})`
+                                : borradorFiltros.comisariasNombres.length === 1
+                                  ? `1 seleccionada · ${formatearNombreComisaria(borradorFiltros.comisariasNombres[0])}`
+                                  : `${borradorFiltros.comisariasNombres.length} seleccionadas`}
+                          </span>
                         </span>
-                        <ChevronDown size={15} />
+                        <ChevronDown
+                          size={16}
+                          className={`flt-chevron${comisariasDesplegado ? ' open' : ''}`}
+                          aria-hidden="true"
+                        />
                       </button>
 
+                      {/* Versión integrada para pantallas móviles (< 760px) */}
                       {comisariasDesplegado && (
-                        <div className="gis-multi-panel">
-                          <input
-                            type="search"
-                            placeholder="Filtrar comisaría…"
-                            value={busquedaComisaria}
-                            onChange={(e) => setBusquedaComisaria(e.target.value)}
-                            style={{ minHeight: 32, height: 32, fontSize: '0.78rem' }}
-                          />
-                          <div className="gis-multi-list">
-                            {comisariasDisponibles.map((nombre) => {
-                              const activa = borradorFiltros.comisariasNombres.includes(nombre);
-                              return (
-                                <label key={nombre} className="gis-multi-item">
-                                  <input
-                                    type="checkbox"
-                                    checked={activa}
-                                    onChange={() => toggleComisariaBorrador(nombre)}
-                                  />
-                                  <span>{nombre}</span>
-                                </label>
-                              );
-                            })}
+                        <div className="flt-comisaria-inline">
+                          <div className="flt-popover-top">
+                            <div className="flt-mass-actions">
+                              <button
+                                type="button"
+                                className="flt-mass-btn all"
+                                onClick={seleccionarTodasComisariasBorrador}
+                              >
+                                <Check size={14} strokeWidth={2.6} />
+                                <span>Todas</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="flt-mass-btn none"
+                                onClick={seleccionarNingunaComisariaBorrador}
+                              >
+                                <X size={14} strokeWidth={2.6} />
+                                <span>Ninguna</span>
+                              </button>
+                            </div>
+                            <div className="flt-search-wrap">
+                              <Search size={14} aria-hidden="true" />
+                              <input
+                                type="text"
+                                placeholder="Buscar comisaría..."
+                                value={busquedaComisaria}
+                                onChange={(e) => setBusquedaComisaria(e.target.value)}
+                              />
+                              {busquedaComisaria && (
+                                <button
+                                  type="button"
+                                  className="flt-search-clear"
+                                  onClick={() => setBusquedaComisaria('')}
+                                  aria-label="Limpiar búsqueda"
+                                >
+                                  <X size={13} />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          {borradorFiltros.comisariasNombres.length > 0 && (
-                            <button
-                              type="button"
-                              className="btn ghost sm"
-                              onClick={() =>
-                                setBorradorFiltros((p) => ({ ...p, comisariasNombres: [] }))
-                              }
-                            >
-                              Desmarcar comisarías
-                            </button>
-                          )}
+                          <div className="flt-switch-list">
+                            {comisariasDisponibles.length === 0 ? (
+                              <div style={{ padding: 14, textAlign: 'center', fontSize: '0.78rem', color: 'var(--text-3)' }}>
+                                Sin coincidencias para “{busquedaComisaria}”
+                              </div>
+                            ) : (
+                              comisariasDisponibles.map((item) => {
+                                const activa = estaComisariaSeleccionadaBorrador(item.nombre);
+                                return (
+                                  <button
+                                    key={item.nombre}
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={activa}
+                                    className={`flt-switch-row${activa ? ' on' : ''}`}
+                                    onClick={() => toggleComisariaBorrador(item.nombre)}
+                                  >
+                                    <span className="flt-toggle" aria-hidden="true">
+                                      <span className="flt-toggle-knob" />
+                                    </span>
+                                    <span className="flt-switch-name" title={item.nombre}>
+                                      {item.etiqueta}
+                                    </span>
+                                    {!borradorFiltros.regional && item.regionalCorta && (
+                                      <span className="flt-switch-ur">{item.regionalCorta}</span>
+                                    )}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
+
+                    {/* 4. DELITO */}
+                    <label className="flt-block">
+                      <span className="flt-kicker">Delito</span>
+                      <select
+                        value={borradorFiltros.delitoId}
+                        onChange={(e) =>
+                          setBorradorFiltros((p) => ({ ...p, delitoId: e.target.value }))
+                        }
+                      >
+                        <option value="">Todos</option>
+                        {catalogos.delitos.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* 5. ELEMENTO SUSTRAÍDO */}
+                    <label className="flt-block">
+                      <span className="flt-kicker">Elemento sustraído</span>
+                      <select
+                        value={borradorFiltros.elementoSustraido}
+                        onChange={(e) =>
+                          setBorradorFiltros((p) => ({ ...p, elementoSustraido: e.target.value }))
+                        }
+                      >
+                        <option value="">Todos</option>
+                        {catalogos.elementosSustraidos.map((el) => (
+                          <option key={el.id} value={el.nombre}>
+                            {el.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* 6. ÁMBITO DE OCURRENCIA */}
+                    <label className="flt-block">
+                      <span className="flt-kicker">Ámbito de ocurrencia</span>
+                      <select
+                        value={borradorFiltros.lugarHechoId}
+                        onChange={(e) =>
+                          setBorradorFiltros((p) => ({ ...p, lugarHechoId: e.target.value }))
+                        }
+                      >
+                        <option value="">Todos</option>
+                        {catalogos.lugaresHecho.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* 7. DEPENDENCIA DGDRyA Y CLASE */}
+                    <div className="flt-block">
+                      <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 0.9fr', gap: 8 }}>
+                        <label style={{ minWidth: 0 }}>
+                          <span className="flt-sub-kicker">Dependencia DGDRyA</span>
+                          <select
+                            value={borradorFiltros.dependenciaId}
+                            onChange={(e) =>
+                              setBorradorFiltros((p) => ({ ...p, dependenciaId: e.target.value }))
+                            }
+                          >
+                            <option value="">Todas</option>
+                            {catalogos.dependencias.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <label style={{ minWidth: 0 }}>
+                          <span className="flt-sub-kicker">Clase</span>
+                          <select
+                            value={borradorFiltros.claseRegistro}
+                            onChange={(e) =>
+                              setBorradorFiltros((p) => ({ ...p, claseRegistro: e.target.value }))
+                            }
+                          >
+                            <option value="">Todos</option>
+                            <option value="HECHO_DENUNCIADO">Hechos</option>
+                            <option value="PROCEDIMIENTO">Procedimientos</option>
+                          </select>
+                        </label>
+                      </div>
+                    </div>
                   </div>
 
-                  <label className="field">
-                    <span className="gis-field-kicker">Delito</span>
-                    <select
-                      value={borradorFiltros.delitoId}
-                      onChange={(e) =>
-                        setBorradorFiltros((p) => ({ ...p, delitoId: e.target.value }))
-                      }
-                    >
-                      <option value="">Todos</option>
-                      {catalogos.delitos.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="gis-flyout-foot">
+                    <button type="submit" className="btn primary" style={{ height: 40, fontWeight: 700 }}>
+                      <Search size={16} aria-hidden="true" />
+                      Buscar
+                    </button>
+                  </div>
+                </motion.form>
 
-                  <label className="field">
-                    <span className="gis-field-kicker">Elemento sustraído</span>
-                    <select
-                      value={borradorFiltros.elementoSustraido}
-                      onChange={(e) =>
-                        setBorradorFiltros((p) => ({ ...p, elementoSustraido: e.target.value }))
-                      }
+                {/* POPOVER FLOTANTE LATERAL DE COMISARÍAS (ESCRITORIO) */}
+                <AnimatePresence>
+                  {comisariasDesplegado && (
+                    <motion.div
+                      key="flyout-comisarias-side"
+                      className="flt-comisaria-popover"
+                      role="dialog"
+                      aria-label="Seleccionar comisarías"
+                      initial={{ opacity: 0, transform: 'translateX(-8px) scale(0.98)' }}
+                      animate={{ opacity: 1, transform: 'translateX(0px) scale(1)' }}
+                      exit={{ opacity: 0, transform: 'translateX(-6px) scale(0.98)' }}
+                      transition={transicion}
                     >
-                      <option value="">Todos</option>
-                      {catalogos.elementosSustraidos.map((el) => (
-                        <option key={el.id} value={el.nombre}>
-                          {el.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      <div className="flt-popover-top">
+                        <div className="flt-mass-actions">
+                          <button
+                            type="button"
+                            className="flt-mass-btn all"
+                            onClick={seleccionarTodasComisariasBorrador}
+                            title="Seleccionar todas las comisarías de la Regional actual"
+                          >
+                            <Check size={14} strokeWidth={2.7} />
+                            <span>Todas</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="flt-mass-btn none"
+                            onClick={seleccionarNingunaComisariaBorrador}
+                            title="Desmarcar todas para elegir comisarías puntuales"
+                          >
+                            <X size={14} strokeWidth={2.7} />
+                            <span>Ninguna</span>
+                          </button>
+                        </div>
 
-                  <label className="field">
-                    <span className="gis-field-kicker">Ámbito de ocurrencia</span>
-                    <select
-                      value={borradorFiltros.lugarHechoId}
-                      onChange={(e) =>
-                        setBorradorFiltros((p) => ({ ...p, lugarHechoId: e.target.value }))
-                      }
-                    >
-                      <option value="">Todos</option>
-                      {catalogos.lugaresHecho.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                        <div className="flt-search-wrap">
+                          <Search size={14} aria-hidden="true" />
+                          <input
+                            type="text"
+                            placeholder="Buscar comisaría..."
+                            value={busquedaComisaria}
+                            onChange={(e) => setBusquedaComisaria(e.target.value)}
+                            autoFocus
+                          />
+                          {busquedaComisaria && (
+                            <button
+                              type="button"
+                              className="flt-search-clear"
+                              onClick={() => setBusquedaComisaria('')}
+                              aria-label="Limpiar búsqueda de comisaría"
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
-                  <label className="field">
-                    <span className="gis-field-kicker">Dependencia DGDRyA</span>
-                    <select
-                      value={borradorFiltros.dependenciaId}
-                      onChange={(e) =>
-                        setBorradorFiltros((p) => ({ ...p, dependenciaId: e.target.value }))
-                      }
-                    >
-                      <option value="">Todas</option>
-                      {catalogos.dependencias.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
+                      <div className="flt-switch-list">
+                        {comisariasDisponibles.length === 0 ? (
+                          <div
+                            style={{
+                              padding: '18px 12px',
+                              textAlign: 'center',
+                              fontSize: '0.8rem',
+                              color: 'var(--text-3)',
+                            }}
+                          >
+                            No se encontraron comisarías para “{busquedaComisaria}”.
+                          </div>
+                        ) : (
+                          comisariasDisponibles.map((item) => {
+                            const activa = estaComisariaSeleccionadaBorrador(item.nombre);
+                            return (
+                              <button
+                                key={item.nombre}
+                                type="button"
+                                role="switch"
+                                aria-checked={activa}
+                                className={`flt-switch-row${activa ? ' on' : ''}`}
+                                onClick={() => toggleComisariaBorrador(item.nombre)}
+                              >
+                                <span className="flt-toggle" aria-hidden="true">
+                                  <span className="flt-toggle-knob" />
+                                </span>
+                                <span className="flt-switch-name" title={item.nombre}>
+                                  {item.etiqueta}
+                                </span>
+                                {!borradorFiltros.regional && item.regionalCorta && (
+                                  <span className="flt-switch-ur">{item.regionalCorta}</span>
+                                )}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
 
-                <div className="gis-flyout-foot">
-                  <button type="submit" className="btn primary">
-                    <Search size={16} aria-hidden="true" />
-                    Buscar y enfocar zona
-                  </button>
-                </div>
-              </motion.form>
+                      <div className="flt-popover-foot">
+                        <span>
+                          {borradorFiltros.regional
+                            ? etiquetaRegional(borradorFiltros.regional)
+                            : 'Provincia completa'}
+                        </span>
+                        <strong>
+                          {borradorFiltros.ningunaComisaria
+                            ? 0
+                            : borradorFiltros.comisariasNombres.length === 0
+                              ? comisariasDeRegionalBorrador.length
+                              : borradorFiltros.comisariasNombres.length}{' '}
+                          / {comisariasDeRegionalBorrador.length} activas
+                        </strong>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </>
             )}
           </AnimatePresence>
 

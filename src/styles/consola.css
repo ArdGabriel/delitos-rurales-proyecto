@@ -3518,3 +3518,383 @@
     animation: none;
   }
 }
+
+/* ==========================================================================
+   PANEL DE FILTROS OPERATIVOS + POPOVER LATERAL DE COMISARÍAS CON SWITCHES
+   ========================================================================== */
+.flt-sectioned-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.flt-block {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+}
+
+.flt-block:last-child {
+  border-bottom: 0;
+}
+
+.flt-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flt-kicker {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.flt-sub-kicker {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 4px;
+}
+
+.flt-count-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+}
+
+.flt-block select,
+.flt-block input[type="date"] {
+  min-height: 38px;
+  height: 38px;
+  padding: 6px 11px;
+  font-size: 0.83rem;
+  font-weight: 500;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--field-line);
+}
+
+.flt-block select {
+  padding-right: 30px;
+}
+
+.flt-comisaria-trigger {
+  width: 100%;
+  min-height: 38px;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--field-line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.83rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.flt-comisaria-trigger:hover {
+  border-color: var(--line-strong);
+}
+
+.flt-comisaria-trigger.is-open,
+.flt-comisaria-trigger.has-selection {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.flt-comisaria-trigger-text {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flt-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--accent);
+}
+
+.flt-status-dot.muted {
+  background: var(--text-3);
+}
+
+.flt-status-dot.none {
+  background: #DC2626;
+}
+
+.flt-chevron {
+  flex-shrink: 0;
+  color: var(--text-2);
+  transition: transform 180ms ease;
+}
+
+.flt-chevron.open {
+  transform: rotate(180deg);
+  color: var(--accent-text);
+}
+
+/* Popover lateral flotante de Comisarías en escritorio */
+.flt-comisaria-popover {
+  position: absolute;
+  top: 130px;
+  left: 364px;
+  z-index: 840;
+  width: 306px;
+  max-height: min(445px, calc(100% - 148px));
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+}
+
+.flt-comisaria-inline {
+  display: none;
+}
+
+.flt-popover-top {
+  padding: 10px 10px 8px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.flt-mass-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.flt-mass-btn {
+  height: 33px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 150ms ease, box-shadow 150ms ease;
+}
+
+.flt-mass-btn:active {
+  transform: scale(0.97);
+}
+
+.flt-mass-btn.all {
+  background: #15803D;
+  color: #FFFFFF;
+  border: 1px solid #166534;
+  box-shadow: 0 2px 6px rgba(21, 128, 61, 0.24);
+}
+
+.flt-mass-btn.all:hover {
+  filter: brightness(1.07);
+}
+
+.flt-mass-btn.none {
+  background: rgba(185, 28, 28, 0.13);
+  color: #DC2626;
+  border: 1px solid rgba(220, 38, 38, 0.34);
+}
+
+:root[data-theme="azul-noche"] .flt-mass-btn.none {
+  background: rgba(239, 68, 68, 0.2);
+  color: #FCA5A5;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.flt-mass-btn.none:hover {
+  background: rgba(185, 28, 28, 0.2);
+}
+
+.flt-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.flt-search-wrap > svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.flt-search-wrap input {
+  width: 100%;
+  min-height: 34px !important;
+  height: 34px !important;
+  padding: 4px 28px 4px 31px !important;
+  font-size: 0.8rem !important;
+  border-radius: 8px !important;
+  background: var(--bg) !important;
+  border: 1px solid var(--field-line) !important;
+}
+
+.flt-search-clear {
+  position: absolute;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.flt-search-clear:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.flt-switch-list {
+  padding: 6px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.flt-switch-row {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease;
+}
+
+.flt-switch-row:hover {
+  background: var(--surface-2);
+}
+
+.flt-switch-row.on {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+/* Interruptor tipo cápsula moderna (Toggle Switch) */
+.flt-toggle {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.34);
+  border: 1px solid rgba(100, 116, 139, 0.42);
+  flex-shrink: 0;
+  transition: background-color 170ms ease, border-color 170ms ease;
+}
+
+.flt-switch-row.on .flt-toggle {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.flt-toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flt-switch-row.on .flt-toggle-knob {
+  transform: translateX(16px);
+}
+
+.flt-switch-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.81rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flt-switch-ur {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.flt-popover-foot {
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.71rem;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+/* En pantallas angostas / móviles el selector de comisarías se integra dentro del bloque */
+@media (max-width: 760px) {
+  .flt-comisaria-popover {
+    display: none !important;
+  }
+
+  .flt-comisaria-inline {
+    display: flex;
+    flex-direction: column;
+    margin-top: 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 11px;
+    background: var(--surface);
+    overflow: hidden;
+    max-height: 270px;
+  }
+}
